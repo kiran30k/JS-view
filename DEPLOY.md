@@ -1,26 +1,35 @@
-# JS VIEW — Web & Netlify Deployment Guide
+# JS VIEW — Vercel Deployment Guide
 
-## 1. Set `OBS_SYNC_TOKEN` in Netlify
-The Netlify Function `netlify/functions/obs-sync.ts` requires a secret bearer token on every `POST` request. If `OBS_SYNC_TOKEN` is not set, all `POST` requests fail with `503`.
+## 1. Add Upstash Redis (Persistent Overlay Sync Store)
+`/api/obs-sync` stores each room's live overlay state in Upstash Redis (`obs-sync:<room>`, 24-hour TTL refreshed on every write). If Redis credentials are not set in production, `/api/obs-sync` returns `503 {"error":"storage not configured"}`.
+
+1. Open your Vercel project (**js-view**) → **Storage** (or **Integrations → Marketplace**) and add **Upstash Redis** (or Vercel KV / Upstash Redis integration).
+2. Connect it to the **Production** and **Preview** environments. This automatically provisions either:
+   - `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, **or**
+   - `KV_REST_API_URL` + `KV_REST_API_TOKEN` (both pairs are supported).
+
+## 2. Set `OBS_SYNC_TOKEN` (and Optional Allowed Origin)
+Every `POST /api/obs-sync` request requires `Authorization: Bearer <OBS_SYNC_TOKEN>` (max 64 KB JSON body). If `OBS_SYNC_TOKEN` is missing, `POST` fails with `503`.
 
 1. Generate a strong random token:
    ```bash
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-2. In your Netlify dashboard, open **Site configuration → Environment variables** and add:
-   - **Key:** `OBS_SYNC_TOKEN`
-   - **Value:** the generated token
-3. Trigger a redeploy so the function picks up the variable.
+2. In Vercel **Project Settings → Environment Variables**, set:
+   1. `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` and `KV_REST_API_TOKEN` from step 1)
+   2. `OBS_SYNC_TOKEN` (the generated token, **Sensitive**, for Production & Preview)
+   3. *(Optional)* `OBS_SYNC_ALLOWED_ORIGIN` (e.g. `https://js-view.vercel.app`; defaults to same-origin when omitted)
+3. Redeploy so the serverless function picks up the variables.
 
-## 2. Choose a Long, Random Room Name
-There is no default room name. Generate an unguessable room ID (alphanumeric, `-`, `_`):
+## 3. Choose a Long, Random Room Name
+There is no default room name. Generate an unguessable room ID:
 ```bash
 node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
 ```
 
-> **Important security note:** `GET /api/obs-sync?room=<room>` does **not** require `OBS_SYNC_TOKEN`, so the **room name itself is the only thing protecting read access** to your live overlay state. Always use a long, random room name and treat the overlay URL as a secret.
+> **Important security note:** `GET /api/obs-sync?room=<room>` is unauthenticated so OBS Browser Sources can poll without embedding secrets. The **room name itself is the only protection for read access** — always use a long, random room name and keep the overlay URL private.
 
-## 3. Configure JS VIEW (Web Mode)
-1. Open the deployed web app and go to **OBS Settings**.
-2. Enter your generated **OBS Sync Room ID** and the **OBS Sync Token** (matching `OBS_SYNC_TOKEN` in Netlify).
-3. Copy the generated overlay URL (`https://<your-site>/#/overlay/obs?room=<your-room-id>`) and paste it into OBS Studio as a **Browser Source** (`1920×1080`).
+## 4. Configure JS VIEW & OBS Studio
+1. Open your Vercel site → **OBS Settings**.
+2. Enter your **Room Name**, **Sync Token** (matching `OBS_SYNC_TOKEN`), and **Sync Endpoint URL** (default `/api/obs-sync` in web mode).
+3. Copy the generated `/overlay/obs?room=<room>` URL into OBS Studio as a **Browser Source** (`1920×1080`). Add `&status=0` to hide the idle status indicator in production.
