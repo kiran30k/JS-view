@@ -129,7 +129,54 @@
 
 /* Utility classes */
 .anim-page-enter {
-  animation: anim-page-in var(--anim-page) var(--ease-decelerate) both;
+  animation: anim-page-in 240ms var(--ease-decelerate) both;
+}
+
+.anim-header-title {
+  animation: anim-list-item-in var(--anim-base) var(--ease-decelerate) both;
+}
+
+@keyframes anim-drawer-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes anim-drawer-right {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes anim-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.anim-drawer-left {
+  animation: anim-drawer-left var(--anim-base) var(--ease-decelerate) both;
+}
+
+.anim-drawer-right {
+  animation: anim-drawer-right var(--anim-base) var(--ease-decelerate) both;
+}
+
+.anim-backdrop-in {
+  animation: anim-backdrop-in var(--anim-fast) var(--ease-standard) both;
 }
 
 .anim-modal-enter {

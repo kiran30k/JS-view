@@ -249,7 +249,7 @@ const MainDashboard: React.FC = () => {
             />
             <span className="text-sm font-bold tracking-wide text-white">JS VIEW</span>
           </div>
-          <div className="hidden lg:flex items-center gap-2 text-xs font-semibold text-slate-200">
+          <div key={nav} className="hidden lg:flex items-center gap-2 text-xs font-semibold text-slate-200 anim-header-title">
             {NAV_META[nav].icon}
             <span>{NAV_META[nav].label}</span>
           </div>
@@ -306,14 +306,14 @@ const MainDashboard: React.FC = () => {
         {/* Mobile Drawer Sidebar */}
         {mobileMenuOpen && (
           <div className="fixed inset-0 z-40 lg:hidden flex">
-            <div className="relative z-10 h-full">
+            <div className="relative z-10 h-full anim-drawer-left">
               <Sidebar active={nav} onSelect={handleSelectNav} />
             </div>
-            <div className="flex-1 bg-black/60" onClick={() => setMobileMenuOpen(false)} />
+            <div className="flex-1 bg-black/60 backdrop-blur-[1px] anim-backdrop-in" onClick={() => setMobileMenuOpen(false)} />
           </div>
         )}
 
-        <main className="flex-1 overflow-hidden bg-[#0B0F17]">
+        <main className="flex-1 overflow-hidden bg-[#0B0F17] transition-colors duration-300">
           <div key={nav} className="h-full w-full anim-page-enter">
           {nav === 'dashboard' && (
             <DashboardPage onNavigate={handleSelectNav} selectedOutput={selectedOutput} onSendSlide={handleSendSlide} />
@@ -377,8 +377,8 @@ const MainDashboard: React.FC = () => {
         {/* Mobile/Tablet Preview Drawer */}
         {mobilePreviewOpen && (
           <div className="fixed inset-0 z-40 xl:hidden flex justify-end">
-            <div className="flex-1 bg-black/60" onClick={() => setMobilePreviewOpen(false)} />
-            <div className="relative z-10 h-full bg-[#0F1522] flex flex-col">
+            <div className="flex-1 bg-black/60 backdrop-blur-[1px] anim-backdrop-in" onClick={() => setMobilePreviewOpen(false)} />
+            <div className="relative z-10 h-full bg-[#0F1522] flex flex-col anim-drawer-right">
               <button
                 onClick={() => setMobilePreviewOpen(false)}
                 className="self-end m-2 p-1 rounded bg-[#161F30] text-slate-300"

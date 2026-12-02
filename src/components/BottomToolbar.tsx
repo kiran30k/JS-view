@@ -41,9 +41,9 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
           <button
             key={id}
             onClick={() => onSelectOutput(id)}
-            className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-medium flex items-center gap-1 transition-colors ${
+            className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-medium flex items-center gap-1 transition-all duration-200 anim-btn-press ${
               selectedOutput === id
-                ? 'bg-[#9E3424] text-white'
+                ? 'bg-[#9E3424] text-white shadow-sm'
                 : 'text-slate-300 hover:bg-[#1E293B]'
             }`}
           >
@@ -58,7 +58,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
         <button
           onClick={() => onStep(-1)}
           title="Previous Slide (Left Arrow)"
-          className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1 text-slate-200"
+          className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1 text-slate-200 transition-all duration-150 anim-btn-press"
         >
           <ChevronLeft className="w-4 h-4" /> Prev
         </button>
@@ -66,7 +66,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
         <button
           onClick={() => onStep(1)}
           title="Next Slide (Space / Right Arrow)"
-          className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1 text-slate-200"
+          className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1 text-slate-200 transition-all duration-150 anim-btn-press"
         >
           Next <ChevronRight className="w-4 h-4" />
         </button>
@@ -75,9 +75,9 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
 
         <button
           onClick={() => onControl('live')}
-          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all duration-200 anim-btn-press ${
             active.isLive
-              ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+              ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'
               : 'bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-emerald-400'
           }`}
         >
@@ -87,7 +87,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
         <button
           onClick={() => onControl('black')}
           title="Black Screen (B)"
-          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border ${
+          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition-all duration-200 anim-btn-press ${
             active.isBlack
               ? 'bg-white text-black border-white'
               : 'bg-[#161F30] hover:bg-[#1E293B] border-[#232F46] text-slate-200'

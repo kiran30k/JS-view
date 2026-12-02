@@ -28,7 +28,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
       <div
         key={id}
         onClick={() => onSelectOutput(id)}
-        className={`rounded-xl border p-2 cursor-pointer transition-all ${
+        className={`rounded-xl border p-2 cursor-pointer transition-all duration-200 anim-card-lift anim-btn-press ${
           isSelected
             ? 'border-amber-500 bg-[#161F30] shadow-md'
             : 'border-[#232F46] bg-[#111827] hover:border-slate-500'
