@@ -4,6 +4,7 @@ import type { AnimationSettings, AppSettings, OutputState, ProjectorTransitionTy
 import { useUi } from '../components/ToastContext';
 import { SlideRenderer } from '../components/SlideRenderer';
 import { applyReduceAnimations, resolveAnimationSettings } from '../utils/animations';
+import { isWebRuntime } from '../utils/obsSyncConfig';
 
 export const SettingsPage: React.FC = () => {
   const { notify } = useUi();
@@ -308,9 +309,18 @@ export const SettingsPage: React.FC = () => {
 
       {/* Backup & Restore */}
       <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
-        <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Database Backup &amp; Restore</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Database Backup &amp; Restore</h3>
+          {isWebRuntime() && (
+            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
+              SQLite .zip: Desktop app only
+            </span>
+          )}
+        </div>
         <p className="text-xs text-slate-400">
-          Export a complete backup of your songs, presentations, service plans, announcements, favourites, and settings, or restore from a previous backup.
+          {isWebRuntime()
+            ? 'Browser mode exports and restores a JSON backup of your browser data. Full SQLite .zip database backups require the JS VIEW Windows desktop app.'
+            : 'Export a complete backup of your songs, presentations, service plans, announcements, favourites, and settings, or restore from a previous backup.'}
         </p>
         <div className="flex flex-wrap gap-3">
           <button

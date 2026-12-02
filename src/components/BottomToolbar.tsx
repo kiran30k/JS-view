@@ -34,14 +34,14 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
   const active = outputs[selectedOutput];
 
   return (
-    <footer className="min-h-14 shrink-0 bg-[#0F1522] border-t border-[#1E293B] px-3 py-2 flex flex-wrap items-center justify-between gap-2 overflow-x-auto">
+    <footer className="min-h-14 shrink-0 bg-[#0F1522] border-t border-[#1E293B] px-2 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2">
       {/* Output Selector */}
-      <div className="flex items-center gap-1.5 bg-[#161F30] p-1 rounded-lg border border-[#232F46]">
+      <div className="flex flex-wrap items-center gap-1 bg-[#161F30] p-1 rounded-lg border border-[#232F46]">
         {(['projector1', 'projector2', 'obs'] as OutputId[]).map((id) => (
           <button
             key={id}
             onClick={() => onSelectOutput(id)}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors ${
+            className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-medium flex items-center gap-1 transition-colors ${
               selectedOutput === id
                 ? 'bg-[#9E3424] text-white'
                 : 'text-slate-300 hover:bg-[#1E293B]'
@@ -54,11 +54,11 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
       </div>
 
       {/* Main Presentation Controls */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         <button
           onClick={() => onStep(-1)}
           title="Previous Slide (Left Arrow)"
-          className="px-3 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1 text-slate-200"
+          className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1 text-slate-200"
         >
           <ChevronLeft className="w-4 h-4" /> Prev
         </button>
@@ -66,16 +66,16 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
         <button
           onClick={() => onStep(1)}
           title="Next Slide (Space / Right Arrow)"
-          className="px-3 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1 text-slate-200"
+          className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1 text-slate-200"
         >
           Next <ChevronRight className="w-4 h-4" />
         </button>
 
-        <div className="h-6 w-px bg-[#232F46] mx-1" />
+        <div className="hidden sm:block h-6 w-px bg-[#232F46] mx-1" />
 
         <button
           onClick={() => onControl('live')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
             active.isLive
               ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
               : 'bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-emerald-400'
@@ -87,7 +87,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
         <button
           onClick={() => onControl('black')}
           title="Black Screen (B)"
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border ${
+          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border ${
             active.isBlack
               ? 'bg-white text-black border-white'
               : 'bg-[#161F30] hover:bg-[#1E293B] border-[#232F46] text-slate-200'
@@ -98,7 +98,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
 
         <button
           onClick={() => onControl('clear')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border ${
+          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border ${
             active.isClear
               ? 'bg-amber-500 text-black border-amber-400'
               : 'bg-[#161F30] hover:bg-[#1E293B] border-[#232F46] text-slate-200'
@@ -109,7 +109,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
 
         <button
           onClick={() => onControl('pause')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border ${
+          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border ${
             active.isPaused
               ? 'bg-amber-600 text-white border-amber-500'
               : 'bg-[#161F30] hover:bg-[#1E293B] border-[#232F46] text-slate-200'

@@ -28,6 +28,7 @@ import type {
 } from '../types/jsview';
 import { useUi } from '../components/ToastContext';
 import { ListItemsSkeleton } from '../components/Skeleton';
+import { isWebRuntime } from '../utils/obsSyncConfig';
 
 interface HebronSongsPageProps {
   selectedOutput: OutputId;
@@ -635,7 +636,19 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
       {tab === 'import' && (
         <div className="flex-1 overflow-y-auto p-6 space-y-6 max-w-4xl">
           <div className="bg-[#111827] border border-[#232F46] rounded-xl p-5 space-y-4">
-            <h3 className="text-sm font-bold text-white">Import Church Songbook (CSV, Excel, JSON, TXT, PDF/OCR)</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-white">Import Church Songbook (CSV, Excel, JSON, TXT, PDF/OCR)</h3>
+              {isWebRuntime() && (
+                <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
+                  PDF &amp; OCR: Desktop app only
+                </span>
+              )}
+            </div>
+            {isWebRuntime() && (
+              <p className="text-[11px] text-slate-400 bg-[#0B0F17] border border-[#1E293B] rounded-lg px-3 py-2">
+                Browser mode supports CSV, Excel (.xlsx), JSON, and TXT imports. PDF text extraction and offline Tesseract OCR require the JS VIEW Windows desktop app.
+              </p>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">Target Collection</label>

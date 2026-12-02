@@ -114,51 +114,68 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* WebSocket Settings */}
         <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
-          <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-2">
-            <Radio className="w-4 h-4 text-rose-400" /> OBS WebSocket Connection
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+              <Radio className="w-4 h-4 text-rose-400" /> OBS WebSocket Connection
+            </h3>
+            {isWebMode && (
+              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
+                Desktop app only
+              </span>
+            )}
+          </div>
+          {isWebMode && (
+            <p className="text-[11px] text-slate-400 bg-[#0B0F17] border border-[#1E293B] rounded-lg px-3 py-2">
+              Local OBS Studio WebSocket (127.0.0.1:4455) requires the JS VIEW Windows desktop app. Use the Transparent OBS Browser Source card to sync over the web.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">Host / IP</label>
               <input
+                disabled={isWebMode}
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
-                className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white disabled:opacity-50"
               />
             </div>
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">WebSocket Port</label>
               <input
+                disabled={isWebMode}
                 type="number"
                 value={port}
                 onChange={(e) => setPort(Number(e.target.value))}
-                className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white disabled:opacity-50"
               />
             </div>
           </div>
           <div>
             <label className="block text-[11px] text-slate-400 mb-1">WebSocket Password</label>
             <input
+              disabled={isWebMode}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Leave empty if OBS auth is disabled"
-              className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+              className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white disabled:opacity-50"
             />
           </div>
           <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
             <input
+              disabled={isWebMode}
               type="checkbox"
               checked={autoConnect}
               onChange={(e) => setAutoConnect(e.target.checked)}
-              className="rounded border-slate-600"
+              className="rounded border-slate-600 disabled:opacity-50"
             />
             Auto-connect &amp; reconnect on disconnection
           </label>
           <div className="flex gap-2 pt-1">
             <button
+              disabled={isWebMode}
               onClick={handleSaveAndConnect}
-              className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+              className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {obsConfig.connected ? 'Reconnect' : 'Save & Connect'}
             </button>

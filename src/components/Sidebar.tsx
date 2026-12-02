@@ -81,8 +81,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
         </div>
       </nav>
 
-      <div className="p-3 border-t border-[#1E293B] text-[10px] text-slate-500 text-center">
-        Matthew 17:8 • Offline Ready
+      <div className="p-3 border-t border-[#1E293B] text-[10px] text-slate-500 text-center space-y-0.5">
+        <div>Matthew 17:8 • Offline Ready</div>
+        <div className="text-slate-600">
+          v{__APP_VERSION__} • {__BUILD_DATE__}
+        </div>
       </div>
     </aside>
   );

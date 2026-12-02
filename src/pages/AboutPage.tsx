@@ -17,7 +17,9 @@ export const AboutPage: React.FC = () => {
           "THEY SAW NO MAN, SAVE JESUS ONLY." — MATTHEW 17:8
         </p>
         <div className="border-t border-[#232F46] pt-4 text-xs text-slate-400 space-y-1.5">
-          <p><strong>Version:</strong> 1.0.0 (Windows Desktop Edition)</p>
+          <p>
+            <strong>Version:</strong> {__APP_VERSION__} (Build {__BUILD_DATE__})
+          </p>
           <p><strong>Architecture:</strong> Electron • React • TypeScript • SQLite • OBS WebSocket v5</p>
           <p><strong>Outputs:</strong> Projector 1, Projector 2, and Transparent OBS Browser Overlay</p>
           <p><strong>Languages:</strong> Telugu (Unicode) &amp; English</p>

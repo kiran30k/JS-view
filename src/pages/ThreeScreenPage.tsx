@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Monitor, Radio, RefreshCw, Maximize2, Power, AlertTriangle, Link2 } from 'lucide-react';
 import type { OutputId, OutputState, PhysicalDisplay, SyncMode } from '../types/jsview';
+import { isWebRuntime } from '../utils/obsSyncConfig';
 
 interface ThreeScreenPageProps {
   outputs: Record<OutputId, OutputState>;
@@ -17,6 +18,7 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
 }) => {
   const [displays, setDisplays] = useState<PhysicalDisplay[]>([]);
   const [warning, setWarning] = useState<string | null>(null);
+  const isWeb = isWebRuntime();
 
   const loadDisplays = async () => {
     const list = await window.jsview.getDisplays();
@@ -139,7 +141,23 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
               </div>
 
               <div className="flex items-center gap-2 pt-1">
-                {!out.isLive ? (
+                {isWeb ? (
+                  <div className="w-full space-y-1.5">
+                    <button
+                      disabled
+                      title="Desktop app only"
+                      className="w-full py-2 rounded-lg bg-[#161F30] border border-[#232F46] text-slate-400 text-xs font-semibold flex items-center justify-center gap-2 cursor-not-allowed opacity-75"
+                    >
+                      <Power className="w-3.5 h-3.5" /> Open Fullscreen
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">
+                        Desktop app only
+                      </span>
+                    </button>
+                    <p className="text-[10px] text-slate-400">
+                      Fullscreen multi-monitor projector windows require the JS VIEW Windows desktop app.
+                    </p>
+                  </div>
+                ) : !out.isLive ? (
                   <button
                     onClick={() => handleOpenProjector(id)}
                     className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
