@@ -2,15 +2,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { OutputId, OutputState } from '../types/jsview';
 import { SlideRenderer } from '../components/SlideRenderer';
 
-function getRoomParam(): string {
+function getQueryParam(name: string): string {
   const hash = window.location.hash || '';
   const qIndex = hash.indexOf('?');
   if (qIndex >= 0) {
     const params = new URLSearchParams(hash.slice(qIndex + 1));
-    if (params.get('room')) return params.get('room')!;
+    if (params.get(name)) return params.get(name)!;
   }
   const searchParams = new URLSearchParams(window.location.search);
-  return searchParams.get('room') || 'jehovah-shammah';
+  return searchParams.get(name) || '';
+}
+
+function getStoredToken(): string {
+  const fromUrl = getQueryParam('token');
+  if (fromUrl) return fromUrl;
+  try {
+    return JSON.parse(localStorage.getItem('jsview:obsSyncToken') || '""') || '';
+  } catch {
+    return '';
+  }
 }
 
 export const ObsOverlayWindow: React.FC = () => {
@@ -36,23 +46,31 @@ export const ObsOverlayWindow: React.FC = () => {
     // Cross-process sync for OBS Studio Browser Source via Netlify Function + Blobs
     let timer: number | undefined;
     if (window.location.protocol.startsWith('http')) {
-      const room = getRoomParam();
-      const poll = async () => {
-        try {
-          const res = await fetch(`/api/obs-sync?room=${encodeURIComponent(room)}`, { cache: 'no-store' });
-          if (res.ok) {
-            const data = await res.json();
-            if (data?.obs && data.updatedAt && data.updatedAt !== lastUpdatedRef.current) {
-              lastUpdatedRef.current = data.updatedAt;
-              setState(data.obs);
+      const room = getQueryParam('room').replace(/[^a-zA-Z0-9_-]/g, '');
+      const token = getStoredToken();
+      if (room) {
+        const poll = async () => {
+          try {
+            const headers: Record<string, string> = {};
+            if (token) headers.Authorization = `Bearer ${token}`;
+            const res = await fetch(`/api/obs-sync?room=${encodeURIComponent(room)}`, {
+              cache: 'no-store',
+              headers,
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data?.obs && data.updatedAt && data.updatedAt !== lastUpdatedRef.current) {
+                lastUpdatedRef.current = data.updatedAt;
+                setState(data.obs);
+              }
             }
+          } catch {
+            // ignore transient network errors
           }
-        } catch {
-          // ignore transient network errors
-        }
-      };
-      poll();
-      timer = window.setInterval(poll, 450);
+        };
+        poll();
+        timer = window.setInterval(poll, 450);
+      }
     }
 
     return () => {

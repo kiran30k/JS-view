@@ -15,9 +15,16 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
   const [autoConnect, setAutoConnect] = useState(obsConfig.autoConnect);
   const [obsRoom, setObsRoom] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('jsview:obsRoom') || '"jehovah-shammah"');
+      return JSON.parse(localStorage.getItem('jsview:obsRoom') || '""');
     } catch {
-      return 'jehovah-shammah';
+      return '';
+    }
+  });
+  const [obsSyncToken, setObsSyncToken] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('jsview:obsSyncToken') || '""');
+    } catch {
+      return '';
     }
   });
   const [statusMsg, setStatusMsg] = useState('');
@@ -168,17 +175,38 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
 
           <div className="flex items-end gap-2">
             {isWebMode ? (
-              <div className="flex-1">
-                <label className="block text-[11px] text-slate-400 mb-1">OBS Sync Room ID (matches Browser Source URL)</label>
-                <input
-                  value={obsRoom}
-                  onChange={(e) => {
-                    const v = e.target.value.replace(/[^a-zA-Z0-9_-]/g, '');
-                    setObsRoom(v);
-                    localStorage.setItem('jsview:obsRoom', JSON.stringify(v || 'jehovah-shammah'));
-                  }}
-                  className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
-                />
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    OBS Sync Room ID (use a long, random ID)
+                  </label>
+                  <input
+                    value={obsRoom}
+                    placeholder="e.g. a9f3k8x2m7q4p1z6"
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/[^a-zA-Z0-9_-]/g, '');
+                      setObsRoom(v);
+                      localStorage.setItem('jsview:obsRoom', JSON.stringify(v));
+                    }}
+                    className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    OBS Sync Token (matches Netlify OBS_SYNC_TOKEN)
+                  </label>
+                  <input
+                    type="password"
+                    value={obsSyncToken}
+                    placeholder="Bearer token"
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setObsSyncToken(v);
+                      localStorage.setItem('jsview:obsSyncToken', JSON.stringify(v));
+                    }}
+                    className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                  />
+                </div>
               </div>
             ) : (
               <>

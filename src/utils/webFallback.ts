@@ -315,13 +315,19 @@ export function initWebFallbackIfNeeded(): void {
     outListeners.forEach((cb) => cb(snap));
     bc?.postMessage(snap);
     if (window.location.protocol.startsWith('http')) {
-      const room = lsGet<string>('obsRoom', 'jehovah-shammah');
-      fetch(`/api/obs-sync?room=${encodeURIComponent(room)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ obs: snap.outputs.obs, updatedAt: Date.now() }),
-        keepalive: true,
-      }).catch(() => {});
+      const room = lsGet<string>('obsRoom', '').replace(/[^a-zA-Z0-9_-]/g, '');
+      const token = lsGet<string>('obsSyncToken', '');
+      if (room && token) {
+        fetch(`/api/obs-sync?room=${encodeURIComponent(room)}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ obs: snap.outputs.obs, updatedAt: Date.now() }),
+          keepalive: true,
+        }).catch(() => {});
+      }
     }
   };
 

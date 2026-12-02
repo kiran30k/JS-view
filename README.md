@@ -74,6 +74,11 @@ The installer will be generated in `release/JS-VIEW-Setup-1.0.0.exe`.
 2. In JS VIEW → **OBS Settings**, enter Host (`127.0.0.1`), Port (`4455`), and Password, then click **Save & Connect**.
 3. Copy the overlay URL (`http://127.0.0.1:3948/overlay/obs`) and add it in OBS as a **Browser Source** (`1920×1080`). No custom CSS is needed—background transparency is automatic.
 
+### Netlify Web Overlay Sync (`obs-sync`)
+When running the web build on Netlify, `/api/obs-sync` requires:
+1. **`OBS_SYNC_TOKEN` environment variable** set in Netlify Site Settings (all `POST` requests without `Authorization: Bearer <OBS_SYNC_TOKEN>` are rejected, and bodies are limited to 64 KB of valid JSON).
+2. **Explicit Room ID**: there is no default room. In **OBS Settings**, set a long, random **OBS Sync Room ID** (alphanumeric/`_`/`-`) and the matching **OBS Sync Token**, then use the generated `#/overlay/obs?room=<room-id>` URL in OBS.
+
 ### Keyboard Shortcuts
 - `Space` / `Right Arrow`: Next slide
 - `Left Arrow`: Previous slide
