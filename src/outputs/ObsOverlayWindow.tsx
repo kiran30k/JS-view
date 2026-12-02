@@ -26,7 +26,9 @@ function getStoredToken(): string {
 
 export const ObsOverlayWindow: React.FC = () => {
   const [state, setState] = useState<OutputState | null>(null);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const lastUpdatedRef = useRef<number>(0);
+  const hideStatus = getQueryParam('status') === '0';
 
   useEffect(() => {
     document.documentElement.style.background = 'transparent';
@@ -50,7 +52,9 @@ export const ObsOverlayWindow: React.FC = () => {
       const room = getQueryParam('room').replace(/[^a-zA-Z0-9_-]/g, '');
       const token = getStoredToken();
       const syncUrl = getObsSyncUrl(getQueryParam('syncUrl'));
-      if (room && syncUrl) {
+      if (!room) {
+        setSyncStatus('Waiting for room…');
+      } else if (syncUrl) {
         const poll = async () => {
           try {
             const headers: Record<string, string> = {};
@@ -60,14 +64,19 @@ export const ObsOverlayWindow: React.FC = () => {
               headers,
             });
             if (res.ok) {
+              setSyncStatus(null);
               const data = await res.json();
               if (data?.obs && data.updatedAt && data.updatedAt !== lastUpdatedRef.current) {
                 lastUpdatedRef.current = data.updatedAt;
                 setState(data.obs);
               }
+            } else if (res.status === 503) {
+              setSyncStatus('Sync storage not configured (503)');
+            } else {
+              setSyncStatus(`Sync server error (${res.status})`);
             }
           } catch {
-            // ignore transient network errors
+            setSyncStatus('Cannot reach sync server');
           }
         };
         poll();
@@ -82,16 +91,22 @@ export const ObsOverlayWindow: React.FC = () => {
     };
   }, []);
 
-  if (!state) return null;
+  if (!state && !syncStatus) return null;
 
-  const effectiveState: OutputState =
-    state.animations?.overlayAnimationsEnabled === false
+  const effectiveState: OutputState | null = state
+    ? state.animations?.overlayAnimationsEnabled === false
       ? { ...state, animations: { ...state.animations, projectorTransition: 'none' } }
-      : state;
+      : state
+    : null;
 
   return (
-    <div className="w-screen h-screen overflow-hidden bg-transparent">
-      <SlideRenderer output={effectiveState} />
+    <div className="relative w-screen h-screen overflow-hidden bg-transparent">
+      {effectiveState && <SlideRenderer output={effectiveState} />}
+      {!hideStatus && syncStatus && (
+        <div className="pointer-events-none fixed bottom-4 left-4 z-50 px-3 py-1.5 rounded-lg bg-black/70 border border-white/15 text-[11px] font-medium text-slate-200">
+          {syncStatus}
+        </div>
+      )}
     </div>
   );
 };

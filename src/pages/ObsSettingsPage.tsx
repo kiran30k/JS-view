@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Radio, Wifi, WifiOff, RefreshCw, Eye, EyeOff, Copy, Check } from 'lucide-react';
 import type { ObsConfig, OutputState } from '../types/jsview';
+import { getDefaultObsSyncUrl, getObsSyncUrl, isWebRuntime } from '../utils/obsSyncConfig';
 
 interface ObsSettingsPageProps {
   obsConfig: ObsConfig;
@@ -27,6 +28,8 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
       return '';
     }
   });
+  const [obsSyncUrl, setObsSyncUrl] = useState(() => getObsSyncUrl());
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState('');
   const [copied, setCopied] = useState(false);
   const [sceneItems, setSceneItems] = useState<{ sceneItemId: number; sourceName: string; sceneItemEnabled: boolean }[]>([]);
@@ -42,9 +45,26 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
     }
   }, [obsConfig]);
 
-  const isWebMode = typeof window !== 'undefined' && window.location.protocol.startsWith('http') && !window.location.hostname.includes('127.0.0.1');
+  useEffect(() => {
+    const onSyncStatus = (e: Event) => {
+      const detail = (e as CustomEvent<{ ok: boolean; status: number; error?: string }>).detail;
+      if (!detail || detail.ok) {
+        setSyncError(null);
+      } else if (detail.status === 401) {
+        setSyncError('Invalid or missing Sync Token (401). Check your Sync Token below.');
+      } else if (detail.status === 503) {
+        setSyncError('Sync server storage or OBS_SYNC_TOKEN is not configured (503).');
+      } else {
+        setSyncError(detail.error || `Sync error (${detail.status})`);
+      }
+    };
+    window.addEventListener('jsview:sync-status', onSyncStatus);
+    return () => window.removeEventListener('jsview:sync-status', onSyncStatus);
+  }, []);
+
+  const isWebMode = isWebRuntime();
   const overlayUrl = isWebMode
-    ? `${window.location.origin}${window.location.pathname}#/overlay/obs?room=${encodeURIComponent(obsRoom)}`
+    ? `${window.location.origin}/overlay/obs?room=${encodeURIComponent(obsRoom)}`
     : `http://127.0.0.1:${overlayPort}/overlay/obs`;
 
   const handleSaveAndConnect = async () => {
@@ -175,38 +195,65 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
 
           <div className="flex items-end gap-2">
             {isWebMode ? (
-              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
-                    OBS Sync Room ID (use a long, random ID)
-                  </label>
-                  <input
-                    value={obsRoom}
-                    placeholder="e.g. a9f3k8x2m7q4p1z6"
-                    onChange={(e) => {
-                      const v = e.target.value.replace(/[^a-zA-Z0-9_-]/g, '');
-                      setObsRoom(v);
-                      localStorage.setItem('jsview:obsRoom', JSON.stringify(v));
-                    }}
-                    className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
-                  />
+              <div className="flex-1 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Room Name (use a long, random ID)
+                    </label>
+                    <input
+                      value={obsRoom}
+                      placeholder="e.g. a9f3k8x2m7q4p1z6"
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/[^a-zA-Z0-9_-]/g, '');
+                        setObsRoom(v);
+                        localStorage.setItem('jsview:obsRoom', JSON.stringify(v));
+                      }}
+                      className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Sync Token (matches server OBS_SYNC_TOKEN)
+                    </label>
+                    <input
+                      type="password"
+                      value={obsSyncToken}
+                      placeholder="Bearer token"
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setObsSyncToken(v);
+                        localStorage.setItem('jsview:obsSyncToken', JSON.stringify(v));
+                      }}
+                      className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    OBS Sync Token (matches Netlify OBS_SYNC_TOKEN)
+                    Sync Endpoint URL (default: {getDefaultObsSyncUrl()})
                   </label>
                   <input
-                    type="password"
-                    value={obsSyncToken}
-                    placeholder="Bearer token"
+                    value={obsSyncUrl}
+                    placeholder={getDefaultObsSyncUrl()}
                     onChange={(e) => {
-                      const v = e.target.value;
-                      setObsSyncToken(v);
-                      localStorage.setItem('jsview:obsSyncToken', JSON.stringify(v));
+                      const v = e.target.value.trim();
+                      setObsSyncUrl(v);
+                      localStorage.setItem('jsview:obsSyncUrl', JSON.stringify(v));
                     }}
-                    className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                    className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white font-mono"
                   />
                 </div>
+                {(!obsRoom || !obsSyncToken) && (
+                  <div className="text-[11px] text-amber-300 bg-amber-950/40 border border-amber-500/30 rounded-lg px-3 py-2">
+                    Enter both a <strong>Room Name</strong> and <strong>Sync Token</strong> to enable live OBS overlay sync.
+                  </div>
+                )}
+                {syncError && (
+                  <div className="text-[11px] text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
+                    {syncError}
+                  </div>
+                )}
               </div>
             ) : (
               <>
