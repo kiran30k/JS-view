@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, screen } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
 import { initDatabase, getDb, closeDatabase, flushDatabase } from './db/database';
+import { handleMediaRequest } from './services/mediaProtocol';
 import { DisplayManager } from './services/displayManager';
 import { OverlayServer } from './services/overlayServer';
 import { ObsService } from './services/obsService';
@@ -588,14 +589,7 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(async () => {
-    protocol.handle('jsview-media', (request) => {
-      const url = new URL(request.url);
-      let filePath = decodeURIComponent(url.pathname);
-      if (process.platform === 'win32' && /^\/[A-Za-z]:/.test(filePath)) {
-        filePath = filePath.slice(1);
-      }
-      return net.fetch(pathToFileURL(path.normalize(filePath)).toString());
-    });
+    protocol.handle('jsview-media', (request) => handleMediaRequest(request));
 
     await initDatabase();
     ensureBibleBooksSeeded();
