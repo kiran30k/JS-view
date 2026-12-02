@@ -88,15 +88,36 @@ export class OverlayServer {
 
   public stop(): Promise<void> {
     return new Promise((resolve) => {
-      if (this.wss) {
-        this.wss.close();
-        this.wss = null;
+      const wss = this.wss;
+      this.wss = null;
+      if (wss) {
+        for (const client of wss.clients) {
+          try {
+            client.terminate();
+          } catch {
+            // ignore
+          }
+        }
+        try {
+          wss.close();
+        } catch {
+          // ignore
+        }
       }
-      if (this.server) {
-        this.server.close(() => {
-          this.server = null;
+
+      const server = this.server;
+      this.server = null;
+      if (server) {
+        try {
+          if (typeof server.closeAllConnections === 'function') {
+            server.closeAllConnections();
+          }
+          server.close(() => {
+            resolve();
+          });
+        } catch {
           resolve();
-        });
+        }
       } else {
         resolve();
       }
