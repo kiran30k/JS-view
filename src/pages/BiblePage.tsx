@@ -23,6 +23,13 @@ export const BiblePage: React.FC<BiblePageProps> = ({ selectedOutput, activeOutp
   const [selectedBook, setSelectedBook] = useState<BibleBook | null>(null);
   const [chapter, setChapter] = useState(1);
   const [verses, setVerses] = useState<BibleVerse[]>([]);
+  const initialStaggerDoneRef = useRef(false);
+  const shouldStaggerVerses = !initialStaggerDoneRef.current;
+  useEffect(() => {
+    if (verses.length > 0 && !initialStaggerDoneRef.current) {
+      initialStaggerDoneRef.current = true;
+    }
+  }, [verses]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -405,7 +412,10 @@ export const BiblePage: React.FC<BiblePageProps> = ({ selectedOutput, activeOutp
             verses.map((v, idx) => (
               <div
                 key={v.id}
+                style={shouldStaggerVerses && idx < 12 ? ({ '--stagger-index': idx } as React.CSSProperties) : undefined}
                 className={`p-3 rounded-xl border transition-colors flex items-start gap-3 ${
+                  shouldStaggerVerses && idx < 12 ? 'anim-list-stagger' : ''
+                } ${
                   selectedIds.includes(v.id)
                     ? 'bg-[#161F30] border-amber-500'
                     : 'bg-[#111827] border-[#232F46] hover:border-slate-500'

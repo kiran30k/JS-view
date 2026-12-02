@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { NavSection, OutputId, ServicePlan, SlideContent } from '../types/jsview';
 import { DashboardSkeleton } from '../components/Skeleton';
+import { prefersReducedMotion } from '../utils/animations';
 
 interface DashboardPageProps {
   onNavigate: (section: NavSection) => void;
@@ -27,6 +28,13 @@ const RollingNumber: React.FC<{ value: number; duration?: number }> = ({ value, 
   useEffect(() => {
     if (value <= 0) {
       setDisplay(0);
+      return;
+    }
+    const reduced =
+      prefersReducedMotion() ||
+      (typeof document !== 'undefined' && document.documentElement.getAttribute('data-reduce-animations') === 'true');
+    if (reduced) {
+      setDisplay(value);
       return;
     }
     let raf = 0;

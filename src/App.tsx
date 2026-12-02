@@ -224,7 +224,7 @@ const MainDashboard: React.FC = () => {
         )}
 
         <main className="flex-1 overflow-hidden bg-[#0B0F17]">
-          <div key={nav} className="h-full w-full animate-jsview-page-in">
+          <div key={nav} className="h-full w-full anim-page-enter">
           {nav === 'dashboard' && (
             <DashboardPage onNavigate={handleSelectNav} selectedOutput={selectedOutput} onSendSlide={handleSendSlide} />
           )}

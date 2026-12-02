@@ -52,24 +52,33 @@ export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5">
-        {MENU_ITEMS.map((item) => {
-          const isActive = active === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => onSelect(item.id)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                isActive
-                  ? 'bg-[#9E3424] text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-[#192234] hover:text-white'
-              }`}
-            >
-              {item.icon}
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto py-2 px-2">
+        <div className="relative space-y-0.5">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-0 w-1 h-8 rounded-r bg-amber-400 transition-transform duration-200"
+            style={{
+              transform: `translate3d(0, ${Math.max(0, MENU_ITEMS.findIndex((m) => m.id === active)) * 34}px, 0)`,
+            }}
+          />
+          {MENU_ITEMS.map((item) => {
+            const isActive = active === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => onSelect(item.id)}
+                className={`w-full h-8 flex items-center gap-2.5 px-3 rounded-lg text-xs font-medium anim-sidebar-item transition-colors ${
+                  isActive
+                    ? 'bg-[#9E3424] text-white shadow-sm'
+                    : 'text-slate-300 hover:bg-[#192234] hover:text-white'
+                }`}
+              >
+                {item.icon}
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       <div className="p-3 border-t border-[#1E293B] text-[10px] text-slate-500 text-center">

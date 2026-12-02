@@ -5,6 +5,7 @@ interface ToastItem {
   id: number;
   type: 'success' | 'error' | 'info';
   message: string;
+  exiting?: boolean;
 }
 
 interface ConfirmOptions {
@@ -36,6 +37,9 @@ export const UiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, type, message }]);
     setTimeout(() => {
+      setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)));
+    }, 3300);
+    setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3500);
   }, []);
@@ -56,6 +60,8 @@ export const UiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           <div
             key={t.id}
             className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md ${
+              t.exiting ? 'anim-toast-exit' : 'anim-toast-enter'
+            } ${
               t.type === 'success'
                 ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'
                 : t.type === 'error'
@@ -80,7 +86,7 @@ export const UiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       {/* Confirmation Modal */}
       {confirmState && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#111827] border border-[#232F46] rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+          <div className="bg-[#111827] border border-[#232F46] rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl anim-modal-enter">
             <h3 className="text-sm font-bold text-white">{confirmState.opts.title}</h3>
             <p className="text-xs text-slate-300 leading-relaxed">{confirmState.opts.message}</p>
             <div className="flex justify-end gap-2">

@@ -47,6 +47,14 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
   const [query, setQuery] = useState('');
   const [songs, setSongs] = useState<Song[]>([]);
   const [loadingSongs, setLoadingSongs] = useState(true);
+  const initialStaggerDoneRef = useRef(false);
+  const songsCount = songs.length;
+  const shouldStaggerSongs = !initialStaggerDoneRef.current;
+  useEffect(() => {
+    if (songsCount > 0 && !initialStaggerDoneRef.current) {
+      initialStaggerDoneRef.current = true;
+    }
+  }, [songsCount]);
   const [activeSong, setActiveSong] = useState<Song | null>(null);
   const [reports, setReports] = useState<SongCompletenessReport[]>([]);
 
@@ -346,11 +354,14 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
                   </p>
                 </div>
               ) : (
-                songs.map((s) => (
+                songs.map((s, idx) => (
                   <button
                     key={s.id}
                     onClick={() => openSong(s.id)}
-                    className={`w-full text-left px-3.5 py-2.5 hover:bg-[#161F30] transition-colors flex items-center justify-between ${
+                    style={shouldStaggerSongs && idx < 12 ? ({ '--stagger-index': idx } as React.CSSProperties) : undefined}
+                    className={`w-full text-left px-3.5 py-2.5 hover:bg-[#161F30] transition-colors flex items-center justify-between anim-btn-press ${
+                      shouldStaggerSongs && idx < 12 ? 'anim-list-stagger' : ''
+                    } ${
                       activeSong?.id === s.id ? 'bg-[#161F30] border-l-2 border-amber-500' : ''
                     }`}
                   >

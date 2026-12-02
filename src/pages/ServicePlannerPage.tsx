@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CalendarDays, Plus, Trash2, ArrowUp, ArrowDown, Save, Send } from 'lucide-react';
 import type { OutputId, ServicePlan, ServicePlanItem, SlideContent } from '../types/jsview';
 
@@ -21,6 +21,14 @@ const DEFAULT_ORDER_TEMPLATES: ServicePlanItem[] = [
 export const ServicePlannerPage: React.FC<ServicePlannerPageProps> = ({ selectedOutput, onSendQueue }) => {
   const [plans, setPlans] = useState<ServicePlan[]>([]);
   const [active, setActive] = useState<ServicePlan | null>(null);
+  const initialStaggerDoneRef = useRef(false);
+  const itemCount = active?.items?.length || 0;
+  const shouldStaggerSchedule = !initialStaggerDoneRef.current;
+  useEffect(() => {
+    if (itemCount > 0 && !initialStaggerDoneRef.current) {
+      initialStaggerDoneRef.current = true;
+    }
+  }, [itemCount]);
 
   const load = async () => {
     const res = await window.jsview.listServicePlans();
@@ -178,7 +186,10 @@ export const ServicePlannerPage: React.FC<ServicePlannerPageProps> = ({ selected
             {active.items.map((item, idx) => (
               <div
                 key={item.id}
-                className="bg-[#111827] border border-[#232F46] rounded-xl p-3 flex items-center gap-3"
+                style={shouldStaggerSchedule && idx < 12 ? ({ '--stagger-index': idx } as React.CSSProperties) : undefined}
+                className={`bg-[#111827] border border-[#232F46] rounded-xl p-3 flex items-center gap-3 ${
+                  shouldStaggerSchedule && idx < 12 ? 'anim-list-stagger' : ''
+                }`}
               >
                 <span className="w-6 h-6 rounded-full bg-[#161F30] text-amber-400 text-xs font-bold flex items-center justify-center shrink-0">
                   {idx + 1}
