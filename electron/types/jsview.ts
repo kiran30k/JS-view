@@ -262,6 +262,7 @@ export interface ObsConfig {
   currentScene: string;
   scenes: string[];
   lastError?: string;
+  overlayError?: string;
 }
 
 export interface ShortcutMap {

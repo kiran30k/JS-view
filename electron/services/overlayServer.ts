@@ -33,20 +33,49 @@ export class OverlayServer {
         res.json(this.latestState || {});
       });
 
-      this.server = http.createServer(app);
-      this.wss = new WebSocketServer({ server: this.server, path: '/ws' });
+      const server = http.createServer(app);
+      const wss = new WebSocketServer({ server, path: '/ws' });
+      this.server = server;
+      this.wss = wss;
 
-      this.wss.on('connection', (ws: WebSocket) => {
+      let settled = false;
+      const handleError = (err: unknown) => {
+        if (!settled) {
+          settled = true;
+          try {
+            wss.close();
+          } catch {
+            // ignore
+          }
+          try {
+            server.close();
+          } catch {
+            // ignore
+          }
+          if (this.server === server) this.server = null;
+          if (this.wss === wss) this.wss = null;
+          reject(err);
+        } else {
+          console.error('Overlay server error:', err);
+        }
+      };
+
+      wss.on('error', handleError);
+
+      wss.on('connection', (ws: WebSocket) => {
+        ws.on('error', (err) => {
+          console.error('Overlay WebSocket client error:', err);
+        });
         if (this.latestState) {
           ws.send(JSON.stringify(this.latestState));
         }
       });
 
-      this.server.on('error', (err) => {
-        reject(err);
-      });
+      server.on('error', handleError);
 
-      this.server.listen(this.port, '127.0.0.1', () => {
+      server.listen(this.port, '127.0.0.1', () => {
+        if (settled) return;
+        settled = true;
         resolve(this.port);
       });
     });

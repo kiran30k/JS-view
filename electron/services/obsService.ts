@@ -57,6 +57,11 @@ export class ObsService {
     return this.config;
   }
 
+  public setOverlayError(error?: string): void {
+    this.config = { ...this.config, overlayError: error };
+    this.emit();
+  }
+
   public saveConfig(partial: Partial<ObsConfig>): ObsConfig {
     this.config = { ...this.config, ...partial };
     const db = getDb();

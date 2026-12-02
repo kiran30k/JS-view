@@ -7,7 +7,7 @@ import { BottomToolbar } from './components/BottomToolbar';
 import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { WelcomeBanner } from './components/WelcomeBanner';
 import { DashboardSkeleton } from './components/Skeleton';
-import { UiProvider } from './components/ToastContext';
+import { UiProvider, useUi } from './components/ToastContext';
 import { DashboardPage } from './pages/DashboardPage';
 import { BiblePage } from './pages/BiblePage';
 import { HebronSongsPage } from './pages/HebronSongsPage';
@@ -39,6 +39,7 @@ export function App() {
 }
 
 const MainDashboard: React.FC = () => {
+  const { notify } = useUi();
   const [nav, setNav] = useState<NavSection>('dashboard');
   const [selectedOutput, setSelectedOutput] = useState<OutputId>('projector1');
   const [outputs, setOutputs] = useState<Record<OutputId, OutputState> | null>(null);
@@ -61,13 +62,26 @@ const MainDashboard: React.FC = () => {
       setOutputs(res.outputs);
       setSyncMode(res.syncMode);
     });
-    window.jsview.getObsConfig().then(setObsConfig);
+    window.jsview.getObsConfig().then((cfg: ObsConfig) => {
+      setObsConfig(cfg);
+      if (cfg?.overlayError) {
+        notify(cfg.overlayError, 'error');
+      }
+    });
 
     const unsubOut = window.jsview.onOutputsUpdate((res) => {
       setOutputs(res.outputs);
       setSyncMode(res.syncMode);
     });
-    const unsubObs = window.jsview.onObsUpdate((cfg) => setObsConfig(cfg as ObsConfig));
+    const unsubObs = window.jsview.onObsUpdate((cfg) => {
+      const next = cfg as ObsConfig;
+      setObsConfig((prev) => {
+        if (next.overlayError && next.overlayError !== prev.overlayError) {
+          notify(next.overlayError, 'error');
+        }
+        return next;
+      });
+    });
 
     return () => {
       unsubOut();

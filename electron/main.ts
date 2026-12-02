@@ -489,9 +489,19 @@ function registerIpcHandlers(): void {
     obsService.toggleSceneItem(sceneName, id, enabled)
   );
   ipcMain.handle('obs:restartOverlay', async (_e, port: number) => {
-    const activePort = await overlayServer.restart(port);
-    obsService.saveConfig({ overlayPort: activePort });
-    return { port: activePort };
+    try {
+      const activePort = await overlayServer.restart(port);
+      obsService.saveConfig({ overlayPort: activePort, overlayError: undefined });
+      return { port: activePort };
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      const msg =
+        code === 'EADDRINUSE'
+          ? `OBS overlay port ${port} is in use. Change it in OBS Settings.`
+          : `OBS overlay server failed to start on port ${port}.`;
+      obsService.setOverlayError(msg);
+      throw err;
+    }
   });
 
   // Settings, History, Backup, Dialogs
@@ -548,42 +558,67 @@ function registerIpcHandlers(): void {
   });
 }
 
-app.whenReady().then(async () => {
-  await initDatabase();
-  ensureBibleBooksSeeded();
-  seedBuiltinBiblesIfEmpty();
-
-  const preloadPath = path.join(__dirname, 'preload.js');
-  displayManager = new DisplayManager(preloadPath, isDev);
-  obsService = new ObsService();
-  overlayServer = new OverlayServer(obsService.getConfig().overlayPort);
-  await overlayServer.start().catch((err) => console.error('Overlay server failed:', err));
-
-  displayManager.subscribe((outputs, syncMode) => {
-    overlayServer.broadcast(outputs.obs);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('outputs:state-changed', { outputs, syncMode });
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
     }
   });
 
-  obsService.subscribe((cfg) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('obs:config-changed', cfg);
+  app.whenReady().then(async () => {
+    await initDatabase();
+    ensureBibleBooksSeeded();
+    seedBuiltinBiblesIfEmpty();
+
+    const preloadPath = path.join(__dirname, 'preload.js');
+    displayManager = new DisplayManager(preloadPath, isDev);
+    obsService = new ObsService();
+    const overlayPort = obsService.getConfig().overlayPort;
+    overlayServer = new OverlayServer(overlayPort);
+    try {
+      await overlayServer.start(overlayPort);
+      obsService.setOverlayError(undefined);
+    } catch (err) {
+      console.error('Overlay server failed:', err);
+      const code = (err as NodeJS.ErrnoException)?.code;
+      const msg =
+        code === 'EADDRINUSE'
+          ? `OBS overlay port ${overlayPort} is in use. Change it in OBS Settings.`
+          : `OBS overlay server failed to start on port ${overlayPort}.`;
+      obsService.setOverlayError(msg);
+    }
+
+    displayManager.subscribe((outputs, syncMode) => {
+      overlayServer.broadcast(outputs.obs);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('outputs:state-changed', { outputs, syncMode });
+      }
+    });
+
+    obsService.subscribe((cfg) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('obs:config-changed', cfg);
+      }
+    });
+
+    screen.on('display-added', () => displayManager.handleDisplayTopologyChange());
+    screen.on('display-removed', () => displayManager.handleDisplayTopologyChange());
+    screen.on('display-metrics-changed', () => displayManager.handleDisplayTopologyChange());
+
+    registerIpcHandlers();
+    createSplashWindow();
+    createMainWindow();
+
+    if (obsService.getConfig().autoConnect) {
+      obsService.connect().catch(() => {});
     }
   });
-
-  screen.on('display-added', () => displayManager.handleDisplayTopologyChange());
-  screen.on('display-removed', () => displayManager.handleDisplayTopologyChange());
-  screen.on('display-metrics-changed', () => displayManager.handleDisplayTopologyChange());
-
-  registerIpcHandlers();
-  createSplashWindow();
-  createMainWindow();
-
-  if (obsService.getConfig().autoConnect) {
-    obsService.connect().catch(() => {});
-  }
-});
+}
 
 app.on('window-all-closed', () => {
   overlayServer?.stop();
