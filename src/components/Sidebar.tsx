@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   LayoutDashboard,
   BookOpen,
@@ -20,68 +20,113 @@ interface SidebarProps {
   onSelect: (section: NavSection) => void;
 }
 
-const MENU_ITEMS: { id: NavSection; label: string; icon: React.ReactNode }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-  { id: 'bible', label: 'Bible', icon: <BookOpen className="w-4 h-4" /> },
-  { id: 'songs', label: 'Worship Songs', icon: <Music className="w-4 h-4" /> },
-  { id: 'presentations', label: 'Presentations', icon: <Presentation className="w-4 h-4" /> },
-  { id: 'media', label: 'Media Library', icon: <Film className="w-4 h-4" /> },
-  { id: 'announcements', label: 'Announcements', icon: <Megaphone className="w-4 h-4" /> },
-  { id: 'backgrounds', label: 'Backgrounds & Themes', icon: <Palette className="w-4 h-4" /> },
-  { id: 'screens', label: 'Three-Screen Mgmt', icon: <Monitor className="w-4 h-4" /> },
-  { id: 'obs', label: 'OBS Settings', icon: <Radio className="w-4 h-4" /> },
-  { id: 'planner', label: 'Service Planner', icon: <CalendarDays className="w-4 h-4" /> },
-  { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
-  { id: 'about', label: 'About JS VIEW', icon: <Info className="w-4 h-4" /> },
+interface MenuGroup {
+  title: string;
+  items: { id: NavSection; label: string; icon: React.ReactNode }[];
+}
+
+const MENU_GROUPS: MenuGroup[] = [
+  {
+    title: 'Presentation',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+      { id: 'bible', label: 'Bible', icon: <BookOpen className="w-4 h-4" /> },
+      { id: 'songs', label: 'Worship Songs', icon: <Music className="w-4 h-4" /> },
+      { id: 'presentations', label: 'Presentations', icon: <Presentation className="w-4 h-4" /> },
+      { id: 'media', label: 'Media Library', icon: <Film className="w-4 h-4" /> },
+      { id: 'announcements', label: 'Announcements', icon: <Megaphone className="w-4 h-4" /> },
+      { id: 'backgrounds', label: 'Backgrounds & Themes', icon: <Palette className="w-4 h-4" /> },
+    ],
+  },
+  {
+    title: 'Outputs & Live',
+    items: [
+      { id: 'screens', label: 'Three-Screen Mgmt', icon: <Monitor className="w-4 h-4" /> },
+      { id: 'obs', label: 'OBS Settings', icon: <Radio className="w-4 h-4" /> },
+      { id: 'planner', label: 'Service Planner', icon: <CalendarDays className="w-4 h-4" /> },
+    ],
+  },
+  {
+    title: 'System',
+    items: [
+      { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
+      { id: 'about', label: 'About JS VIEW', icon: <Info className="w-4 h-4" /> },
+    ],
+  },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
+  const [clickSeq, setClickSeq] = useState(0);
+
+  const handleClick = (id: NavSection) => {
+    setClickSeq((s) => s + 1);
+    onSelect(id);
+  };
+
   return (
-    <aside className="w-60 shrink-0 bg-[#0F1522] border-r border-[#1E293B] flex flex-col h-full">
+    <aside className="w-64 shrink-0 bg-gradient-to-b from-[#0F1522] via-[#0D1320] to-[#0A0E17] border-r border-[#1E293B]/90 flex flex-col h-full">
       {/* Official JS VIEW Branding */}
-      <div className="p-4 border-b border-[#1E293B] flex items-center gap-3">
-        <img
-          src={`${import.meta.env.BASE_URL}assets/branding/js-view-logo.png`}
-          alt="JS VIEW Official Logo"
-          className="w-12 h-12 rounded-full object-contain shrink-0 bg-transparent"
-        />
+      <div className="p-4 border-b border-[#1E293B]/80 flex items-center gap-3 bg-[#111827]/40">
+        <div className="relative shrink-0">
+          <img
+            src={`${import.meta.env.BASE_URL}assets/branding/js-view-logo.png`}
+            alt="JS VIEW Official Logo"
+            className="w-11 h-11 rounded-full object-contain bg-transparent ring-1 ring-amber-400/25"
+          />
+        </div>
         <div className="min-w-0">
           <h1 className="text-base font-bold tracking-wide text-white leading-tight">JS VIEW</h1>
-          <p className="text-[10px] text-amber-400/90 font-medium truncate">Jehovah Shammah</p>
+          <p className="text-[10px] text-amber-400/90 font-semibold uppercase tracking-wider truncate">
+            Jehovah Shammah
+          </p>
           <p className="text-[10px] text-slate-400 truncate">Anantapuram</p>
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-2 px-2">
-        <div className="relative space-y-0.5">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-0 top-0 w-1 h-8 rounded-r bg-amber-400 transition-transform duration-200"
-            style={{
-              transform: `translate3d(0, ${Math.max(0, MENU_ITEMS.findIndex((m) => m.id === active)) * 34}px, 0)`,
-            }}
-          />
-          {MENU_ITEMS.map((item) => {
-            const isActive = active === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onSelect(item.id)}
-                className={`w-full h-8 flex items-center gap-2.5 px-3 rounded-lg text-xs font-medium anim-sidebar-item transition-colors ${
-                  isActive
-                    ? 'bg-[#9E3424] text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-[#192234] hover:text-white'
-                }`}
-              >
-                {item.icon}
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-4">
+        {MENU_GROUPS.map((group) => (
+          <div key={group.title} className="space-y-1">
+            <div className="px-2.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+              {group.title}
+            </div>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const isActive = active === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => handleClick(item.id)}
+                    className={`group relative w-full h-9 flex items-center gap-2.5 px-2.5 rounded-xl text-xs font-medium anim-sidebar-item ${
+                      isActive
+                        ? 'bg-gradient-to-r from-[#9E3424] to-[#b53c2a] text-white shadow-md shadow-[#9E3424]/25'
+                        : 'text-slate-300 hover:bg-[#161F30]/90 hover:text-white'
+                    }`}
+                  >
+                    <span
+                      className={`w-1 h-4 rounded-full bg-amber-300 transition-all duration-200 ${
+                        isActive ? 'opacity-100 scale-y-100' : 'opacity-0 scale-y-50'
+                      }`}
+                    />
+                    <span
+                      key={isActive ? `${item.id}-${clickSeq}` : item.id}
+                      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-150 ${
+                        isActive
+                          ? 'bg-white/15 text-amber-200 anim-sidebar-icon-pop'
+                          : 'bg-[#161F30]/70 text-slate-400 group-hover:text-white group-hover:bg-[#1E293B]'
+                      }`}
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      <div className="p-3 border-t border-[#1E293B] text-[10px] text-slate-500 text-center space-y-0.5">
+      <div className="p-3 border-t border-[#1E293B]/80 text-[10px] text-slate-500 text-center space-y-0.5 bg-[#0A0E17]/60">
         <div>Matthew 17:8 • Offline Ready</div>
         <div className="text-slate-600">
           v{__APP_VERSION__} • {__BUILD_DATE__}
