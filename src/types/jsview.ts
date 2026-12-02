@@ -1,3 +1,4 @@
+// NOTE: Keep this file in sync with electron/types/jsview.ts.
 export type OutputId = 'projector1' | 'projector2' | 'obs';
 
 export type SyncMode = 'independent' | 'projector_sync' | 'full_sync';

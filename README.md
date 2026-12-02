@@ -45,19 +45,18 @@ npm run dev
 ```powershell
 npm run package:win
 ```
-The installer will be generated in `release/JS-VIEW-Setup-1.0.0.exe`.
+The installer will be generated in `installer-out/JS-VIEW-Setup-1.0.0.exe`.
 
 ---
 
 ## 3. User Guide
 
 ### Hebron Songs of Zion
-- Collections are kept strictly separate:
-  1. *Songs of Zion — Telugu (సీయోను పాటలు)*
-  2. *Youth Songs of Zion — Telugu (సీయోను యవ్వనస్థుల పాటలు)*
-  3. *Youth Songs of Zion — English*
-  4. *Hebron Songs of Zion — English Collections*
-  5. *Songs of Zion — Roman Telugu*
+- Collections are kept strictly separate (4 seeded songbooks):
+  1. *Telugu Worship Songs (తెలుగు ఆరాధన పాటలు)*
+  2. *English Worship Songs*
+  3. *Youth Worship Songs*
+  4. *Choir & Special Songs*
 - **Authorized Data Acquisition:** JS VIEW does **not** bundle fabricated or unauthorized lyrics. To request official songbook exports (JSON/CSV/Excel), contact:
   - **Hebron World:** `https://www.hebronworld.com/songs` (Contact page on `hebronworld.com`)
   - **Songs of Zion Telugu App Publisher:** Conquerors Technologies (`info@conquerorstech.net` / `info@conquerorstech.com`)
