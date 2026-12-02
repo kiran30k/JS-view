@@ -1,20 +1,43 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Settings, Download, Upload, Save, Keyboard } from 'lucide-react';
-import type { AppSettings, SyncMode } from '../types/jsview';
+import { Settings, Download, Upload, Save, Keyboard, Sparkles, Play } from 'lucide-react';
+import type { AnimationSettings, AppSettings, OutputState, ProjectorTransitionType, SlideContent, SyncMode } from '../types/jsview';
 import { useUi } from '../components/ToastContext';
+import { SlideRenderer } from '../components/SlideRenderer';
+import { applyReduceAnimations, resolveAnimationSettings } from '../utils/animations';
 
 export const SettingsPage: React.FC = () => {
   const { notify } = useUi();
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [previewStep, setPreviewStep] = useState(0);
 
   useEffect(() => {
-    window.jsview.getSettings().then(setSettings);
+    window.jsview.getSettings().then((loaded: AppSettings) => {
+      setSettings({
+        ...loaded,
+        animations: resolveAnimationSettings(loaded?.animations),
+      });
+    });
   }, []);
+
+  const updateAnimations = (patch: Partial<AnimationSettings>) => {
+    if (!settings) return;
+    const nextAnim = resolveAnimationSettings({ ...settings.animations, ...patch });
+    if (patch.reduceAnimations !== undefined) {
+      applyReduceAnimations(nextAnim.reduceAnimations);
+    }
+    setSettings({ ...settings, animations: nextAnim });
+  };
 
   const handleSave = async () => {
     if (!settings) return;
-    await window.jsview.saveSettings(settings);
+    const normalized: AppSettings = {
+      ...settings,
+      animations: resolveAnimationSettings(settings.animations),
+    };
+    await window.jsview.saveSettings(normalized);
+    applyReduceAnimations(normalized.animations!.reduceAnimations);
+    window.dispatchEvent(new CustomEvent('jsview:settings-changed', { detail: normalized }));
     notify('Settings saved!', 'success');
   };
 
@@ -40,6 +63,64 @@ export const SettingsPage: React.FC = () => {
   };
 
   if (!settings) return null;
+
+  const anim = resolveAnimationSettings(settings.animations);
+  const previewSlides: SlideContent[] = [
+    {
+      id: 'preview-1',
+      sourceType: 'bible',
+      title: 'Matthew 17:8',
+      subtitle: 'KJV',
+      body: 'They saw no man, save Jesus only.',
+      reference: 'Matthew 17:8',
+    },
+    {
+      id: 'preview-2',
+      sourceType: 'bible',
+      title: 'మత్తయి 17:8',
+      subtitle: 'తెలుగు బైబిల్',
+      body: 'వారు కన్నులెత్తి చూడగా యేసు తప్ప మరి ఎవరును కనబడలేదు.',
+      reference: 'మత్తయి 17:8',
+    },
+  ];
+  const previewOutput: OutputState = {
+    id: 'projector1',
+    label: 'Preview',
+    isLive: true,
+    isBlack: false,
+    isClear: false,
+    isPaused: false,
+    isFullscreen: false,
+    monitorId: null,
+    currentSlide: previewSlides[previewStep % previewSlides.length],
+    nextSlide: null,
+    slideQueue: previewSlides,
+    queueIndex: previewStep % previewSlides.length,
+    style: {
+      fontFamily: settings.teluguFont || 'Noto Sans Telugu, Inter, sans-serif',
+      fontSize: 44,
+      textColor: '#FFFFFF',
+      accentColor: '#D4A853',
+      textAlign: 'center',
+      verticalAlign: 'middle',
+      lineSpacing: 1.4,
+      textShadow: true,
+      backgroundType: 'gradient',
+      backgroundColor: '#0B0F17',
+      backgroundValue: 'linear-gradient(135deg, #0B0F17 0%, #1E293B 100%)',
+      showReference: true,
+      obsBgMode: 'transparent',
+      obsBoxBg: 'rgba(11, 15, 23, 0.78)',
+      obsPosition: 'lower-third',
+      obsMaxWidth: 1100,
+      obsBrightness: 100,
+      obsBlur: 0,
+      obsOpacity: 85,
+      obsOverlayDarkness: 35,
+      obsTextOutline: false,
+    },
+    animations: anim,
+  };
 
   return (
     <div className="p-4 md:p-6 space-y-6 overflow-y-auto h-full max-w-4xl">
@@ -105,6 +186,89 @@ export const SettingsPage: React.FC = () => {
               onChange={(e) => setSettings({ ...settings, teluguFont: e.target.value })}
               className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-white"
             />
+          </div>
+        </div>
+      </div>
+
+      {/* Animations */}
+      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-amber-400" /> Animations (యానిమేషన్లు)
+          </h3>
+          <button
+            type="button"
+            onClick={() => setPreviewStep((s) => s + 1)}
+            className="px-3 py-1.5 rounded-lg bg-[#9E3424] hover:bg-[#b53c2a] text-white text-xs font-semibold flex items-center gap-1.5 anim-btn-press"
+          >
+            <Play className="w-3.5 h-3.5" /> Live Preview
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className="space-y-3">
+            <label className="flex items-center justify-between bg-[#0B0F17] border border-[#1E293B] rounded-lg px-3 py-2.5 cursor-pointer">
+              <div>
+                <div className="font-medium text-slate-200">Reduce Animations</div>
+                <div className="text-[11px] text-slate-400">Turn off all dashboard, projector &amp; overlay animations</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={anim.reduceAnimations}
+                onChange={(e) => updateAnimations({ reduceAnimations: e.target.checked })}
+                className="w-4 h-4 accent-amber-500"
+              />
+            </label>
+
+            <label className="flex items-center justify-between bg-[#0B0F17] border border-[#1E293B] rounded-lg px-3 py-2.5 cursor-pointer">
+              <div>
+                <div className="font-medium text-slate-200">OBS Overlay Animations</div>
+                <div className="text-[11px] text-slate-400">Slide/fade lower-third &amp; verse overlays in OBS</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={anim.overlayAnimationsEnabled}
+                onChange={(e) => updateAnimations({ overlayAnimationsEnabled: e.target.checked })}
+                className="w-4 h-4 accent-amber-500"
+              />
+            </label>
+
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Projector Slide Transition</label>
+              <select
+                value={anim.projectorTransition}
+                onChange={(e) => updateAnimations({ projectorTransition: e.target.value as ProjectorTransitionType })}
+                className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-white"
+              >
+                <option value="none">None (Instant Cut)</option>
+                <option value="fade">Fade (Default)</option>
+                <option value="slide-up">Slide Up</option>
+                <option value="zoom-in">Zoom-In (Subtle)</option>
+              </select>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+                <span>Transition Duration</span>
+                <span className="text-amber-300 font-mono">{anim.transitionDurationMs} ms</span>
+              </div>
+              <input
+                type="range"
+                min={100}
+                max={800}
+                step={50}
+                value={anim.transitionDurationMs}
+                onChange={(e) => updateAnimations({ transitionDurationMs: Number(e.target.value) })}
+                className="w-full accent-amber-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col">
+            <div className="text-[11px] text-slate-400 mb-1">Transition Preview (English / తెలుగు)</div>
+            <div className="flex-1 min-h-[160px] rounded-lg overflow-hidden border border-[#232F46] bg-black">
+              <SlideRenderer output={previewOutput} compact />
+            </div>
           </div>
         </div>
       </div>
