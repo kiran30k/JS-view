@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { app } from 'electron';
 import { parse as parseCsv } from 'csv-parse/sync';
 import * as XLSX from 'xlsx';
 import pdfParse from 'pdf-parse';
@@ -78,6 +79,29 @@ export function parseLyricsIntoStanzas(rawLyrics: string, needsOcrReview = false
   return stanzas;
 }
 
+function resolveTessdataDir(): string {
+  const devDir = path.join(process.cwd(), 'assets', 'tessdata');
+  if (fs.existsSync(devDir)) return devDir;
+  if (process.resourcesPath) {
+    const prodDir = path.join(process.resourcesPath, 'assets', 'tessdata');
+    if (fs.existsSync(prodDir)) return prodDir;
+  }
+  return devDir;
+}
+
+function resolveTesseractWorkerPath(): string | undefined {
+  try {
+    const resolved = require.resolve('tesseract.js/src/worker-script/node/index.js');
+    if (resolved.includes('app.asar') && !resolved.includes('app.asar.unpacked')) {
+      const unpacked = resolved.replace('app.asar', 'app.asar.unpacked');
+      if (fs.existsSync(unpacked)) return unpacked;
+    }
+    return resolved;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function importSongsFromFile(
   filePath: string,
   songbookId: number,
@@ -132,7 +156,16 @@ export async function importSongsFromFile(
       errors.push('PDF appears to be scanned (no embedded text layer). For scanned PDFs, import rendered page images (.png/.jpg) for Tesseract OCR or provide a text-layer PDF.');
     }
   } else if (['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'].includes(ext)) {
-    const worker = await createWorker(['eng', 'tel']);
+    const langPath = resolveTessdataDir();
+    const cachePath = path.join(app.getPath('userData'), 'tessdata-cache');
+    fs.mkdirSync(cachePath, { recursive: true });
+    const workerPath = resolveTesseractWorkerPath();
+    const worker = await createWorker(['eng', 'tel'], 1, {
+      langPath,
+      cachePath,
+      gzip: false,
+      ...(workerPath ? { workerPath } : {}),
+    });
     const { data } = await worker.recognize(filePath);
     await worker.terminate();
     const ocrText = (data.text || '').trim();
