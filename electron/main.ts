@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron';
 import path from 'path';
 import fs from 'fs';
-import { initDatabase, getDb, closeDatabase } from './db/database';
+import { initDatabase, getDb, closeDatabase, flushDatabase } from './db/database';
 import { DisplayManager } from './services/displayManager';
 import { OverlayServer } from './services/overlayServer';
 import { ObsService } from './services/obsService';
@@ -619,6 +619,10 @@ if (!gotTheLock) {
     }
   });
 }
+
+app.on('before-quit', () => {
+  flushDatabase();
+});
 
 app.on('window-all-closed', () => {
   overlayServer?.stop();

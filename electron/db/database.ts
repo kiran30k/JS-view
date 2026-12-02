@@ -65,13 +65,45 @@ export class DbStatement {
 
 export class DbWrapper {
   private inTransaction = false;
+  private persistTimer: NodeJS.Timeout | null = null;
+  private dirty = false;
 
   constructor(private sqlDb: SqlJsDatabase, private filePath: string) {}
 
+  private writeAtomically(): void {
+    const data = this.sqlDb.export();
+    const tmpPath = `${this.filePath}.tmp`;
+    fs.writeFileSync(tmpPath, Buffer.from(data));
+    fs.renameSync(tmpPath, this.filePath);
+    this.dirty = false;
+  }
+
+  public flush(): void {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
+    if (this.dirty) {
+      this.writeAtomically();
+    }
+  }
+
   public persist(force = false): void {
     if (this.inTransaction && !force) return;
-    const data = this.sqlDb.export();
-    fs.writeFileSync(this.filePath, Buffer.from(data));
+    this.dirty = true;
+    if (force) {
+      this.flush();
+      return;
+    }
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+    }
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      if (!this.inTransaction && this.dirty) {
+        this.writeAtomically();
+      }
+    }, 300);
   }
 
   public exec(sql: string): void {
@@ -102,7 +134,7 @@ export class DbWrapper {
   }
 
   public close(): void {
-    this.persist(true);
+    this.flush();
     this.sqlDb.close();
   }
 }
@@ -148,6 +180,12 @@ export function getDb(): DbWrapper {
     throw new Error('Database not initialized. Call initDatabase() first.');
   }
   return db;
+}
+
+export function flushDatabase(): void {
+  if (db) {
+    db.flush();
+  }
 }
 
 export function closeDatabase(): void {

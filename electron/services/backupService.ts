@@ -1,9 +1,10 @@
 import AdmZip from 'adm-zip';
 import fs from 'fs';
 import path from 'path';
-import { closeDatabase, getDbPath, initDatabase } from '../db/database';
+import { closeDatabase, flushDatabase, getDb, getDbPath, initDatabase } from '../db/database';
 
 export function createFullBackup(destZipPath: string): { ok: boolean; path: string; sizeBytes: number } {
+  flushDatabase();
   const dbPath = getDbPath();
   const zip = new AdmZip();
   zip.addLocalFile(dbPath);
@@ -30,8 +31,11 @@ export async function restoreFullBackup(srcZipPath: string): Promise<{ ok: boole
 
     const dbPath = getDbPath();
     closeDatabase();
-    fs.writeFileSync(dbPath, dbEntry.getData());
+    const tmpPath = `${dbPath}.tmp`;
+    fs.writeFileSync(tmpPath, dbEntry.getData());
+    fs.renameSync(tmpPath, dbPath);
     await initDatabase();
+    getDb().persist(true);
     return { ok: true };
   } catch (err: unknown) {
     await initDatabase();
