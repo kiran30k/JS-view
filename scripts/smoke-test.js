@@ -185,9 +185,11 @@ async function testVercelObsSync() {
   const origKvUrl = process.env.KV_REST_API_URL;
   const origKvToken = process.env.KV_REST_API_TOKEN;
   const origAllowMem = process.env.OBS_SYNC_ALLOW_MEMORY;
+  const origAllowedOrigin = process.env.OBS_SYNC_ALLOWED_ORIGIN;
+  const origAllowLocal = process.env.OBS_SYNC_ALLOW_LOCAL_ORIGINS;
 
   try {
-    const { createObsSyncHandler, GET: defaultGet } = require(outFile);
+    const { createObsSyncHandler, GET: defaultGet, POST: defaultPost } = require(outFile);
     const fakeMap = new Map();
     let lastTtl = 0;
     const fakeStore = {
@@ -205,11 +207,19 @@ async function testVercelObsSync() {
     let r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'PUT' }));
     assert.strictEqual(r.status, 405);
 
-    // 400 missing room + CORS check (same-origin and local desktop dev, never '*')
-    r = await handler(new Request('https://x.test/api/obs-sync', { method: 'GET' }));
+    // 400 missing room + CORS checks
+    r = await handler(
+      new Request('https://x.test/api/obs-sync', {
+        method: 'GET',
+        headers: { Origin: 'https://x.test' },
+      })
+    );
     assert.strictEqual(r.status, 400);
     assert.strictEqual(r.headers.get('access-control-allow-origin'), 'https://x.test');
 
+    // Localhost allowed in non-production
+    process.env.NODE_ENV = 'development';
+    delete process.env.OBS_SYNC_ALLOW_LOCAL_ORIGINS;
     r = await handler(
       new Request('https://x.test/api/obs-sync?room=smoke12345', {
         method: 'OPTIONS',
@@ -219,14 +229,50 @@ async function testVercelObsSync() {
     assert.strictEqual(r.status, 204);
     assert.strictEqual(r.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
 
-    // 503 storage not configured in production when no Redis env vars
+    // Localhost blocked in production, listed origin allowed
     process.env.NODE_ENV = 'production';
+    process.env.OBS_SYNC_ALLOWED_ORIGIN = 'https://custom.example';
+    r = await handler(
+      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+        method: 'OPTIONS',
+        headers: { Origin: 'http://127.0.0.1:5173' },
+      })
+    );
+    assert.strictEqual(r.status, 204);
+    assert.notStrictEqual(r.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
+
+    r = await handler(
+      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://custom.example' },
+      })
+    );
+    assert.strictEqual(r.status, 204);
+    assert.strictEqual(r.headers.get('access-control-allow-origin'), 'https://custom.example');
+    delete process.env.OBS_SYNC_ALLOWED_ORIGIN;
+
+    // 503 storage not configured on GET in production when no Redis env vars
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
     delete process.env.KV_REST_API_URL;
     delete process.env.KV_REST_API_TOKEN;
     delete process.env.OBS_SYNC_ALLOW_MEMORY;
     r = await defaultGet(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'GET' }));
+    assert.strictEqual(r.status, 503);
+
+    // POST without token must return 401 even when storage is unconfigured
+    process.env.OBS_SYNC_TOKEN = 'smoke-secret-token';
+    r = await defaultPost(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'POST', body: '{}' }));
+    assert.strictEqual(r.status, 401);
+
+    // POST with valid token and unconfigured storage returns 503
+    r = await defaultPost(
+      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer smoke-secret-token', 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+    );
     assert.strictEqual(r.status, 503);
 
     // 503 no OBS_SYNC_TOKEN
@@ -290,6 +336,10 @@ async function testVercelObsSync() {
     else process.env.KV_REST_API_TOKEN = origKvToken;
     if (origAllowMem === undefined) delete process.env.OBS_SYNC_ALLOW_MEMORY;
     else process.env.OBS_SYNC_ALLOW_MEMORY = origAllowMem;
+    if (origAllowedOrigin === undefined) delete process.env.OBS_SYNC_ALLOWED_ORIGIN;
+    else process.env.OBS_SYNC_ALLOWED_ORIGIN = origAllowedOrigin;
+    if (origAllowLocal === undefined) delete process.env.OBS_SYNC_ALLOW_LOCAL_ORIGINS;
+    else process.env.OBS_SYNC_ALLOW_LOCAL_ORIGINS = origAllowLocal;
     fs.rmSync(outFile, { force: true });
   }
 }

@@ -30,10 +30,13 @@ function getCorsHeaders(req: Request): Record<string, string> {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const allowLocalOrigins =
+    process.env.NODE_ENV !== 'production' || process.env.OBS_SYNC_ALLOW_LOCAL_ORIGINS === '1';
+
   let allowedOrigin = selfOrigin;
   if (reqOrigin) {
-    const isLocalDesktopDev = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(reqOrigin);
-    if (reqOrigin === selfOrigin || configured.includes(reqOrigin) || isLocalDesktopDev) {
+    const isLocalhost = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(reqOrigin);
+    if (reqOrigin === selfOrigin || configured.includes(reqOrigin) || (allowLocalOrigins && isLocalhost)) {
       allowedOrigin = reqOrigin;
     } else if (configured.length > 0) {
       allowedOrigin = configured[0];
@@ -134,17 +137,16 @@ export function createObsSyncHandler(storeOverride?: ObsSyncStore) {
       );
     }
 
-    const store = resolveStore(storeOverride);
-    if (!store) {
-      return new Response(JSON.stringify({ ok: false, error: 'storage not configured' }), {
-        status: 503,
-        headers,
-      });
-    }
-
     const redisKey = `obs-sync:${room}`;
 
     if (req.method === 'GET') {
+      const store = resolveStore(storeOverride);
+      if (!store) {
+        return new Response(JSON.stringify({ ok: false, error: 'storage not configured' }), {
+          status: 503,
+          headers,
+        });
+      }
       try {
         const data = await store.get(redisKey);
         return new Response(data || JSON.stringify({ empty: true }), { status: 200, headers });
@@ -156,7 +158,7 @@ export function createObsSyncHandler(storeOverride?: ObsSyncStore) {
       }
     }
 
-    // POST requires Bearer token
+    // POST order: token configured (503) -> token valid (401) -> body size (413) -> JSON (400) -> storage (503) -> write (200)
     const expectedToken = process.env.OBS_SYNC_TOKEN;
     if (!expectedToken) {
       return new Response(
@@ -196,6 +198,14 @@ export function createObsSyncHandler(storeOverride?: ObsSyncStore) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return new Response(JSON.stringify({ ok: false, error: 'JSON body must be an object' }), {
         status: 400,
+        headers,
+      });
+    }
+
+    const store = resolveStore(storeOverride);
+    if (!store) {
+      return new Response(JSON.stringify({ ok: false, error: 'storage not configured' }), {
+        status: 503,
         headers,
       });
     }
