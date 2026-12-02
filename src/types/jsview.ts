@@ -74,6 +74,7 @@ export interface OutputState {
   slideQueue: SlideContent[];
   queueIndex: number;
   style: OutputStyle;
+  animations?: AnimationSettings;
 }
 
 export interface PhysicalDisplay {

@@ -975,6 +975,12 @@ export function initWebFallbackIfNeeded(): void {
       }),
     saveSettings: async (s: AppSettings) => {
       lsSet('settings', s);
+      if (s?.animations) {
+        outputs.projector1.animations = s.animations;
+        outputs.projector2.animations = s.animations;
+        outputs.obs.animations = s.animations;
+        emitOut();
+      }
       return { ok: true };
     },
     addRecentHistory: async (entry: { item_type: string; item_id: string; title: string; subtitle?: string }) => {

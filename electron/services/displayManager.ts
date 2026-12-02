@@ -1,7 +1,15 @@
 import { BrowserWindow, screen } from 'electron';
 import path from 'path';
 import { getDb } from '../db/database';
-import type { OutputId, OutputState, OutputStyle, PhysicalDisplay, SlideContent, SyncMode } from '../types/jsview';
+import type {
+  AnimationSettings,
+  OutputId,
+  OutputState,
+  OutputStyle,
+  PhysicalDisplay,
+  SlideContent,
+  SyncMode,
+} from '../types/jsview';
 
 type StateListener = (outputs: Record<OutputId, OutputState>, syncMode: SyncMode) => void;
 
@@ -12,10 +20,12 @@ export class DisplayManager {
   private listeners: Set<StateListener> = new Set();
   private preloadPath: string;
   private isDev: boolean;
+  private animations: AnimationSettings;
 
   constructor(preloadPath: string, isDev: boolean) {
     this.preloadPath = preloadPath;
     this.isDev = isDev;
+    this.animations = this.loadSavedAnimations();
 
     const savedStyles = this.loadSavedStyles();
     const savedMonitors = this.loadSavedMonitors();
@@ -35,6 +45,7 @@ export class DisplayManager {
         slideQueue: [],
         queueIndex: 0,
         style: savedStyles.projector1,
+        animations: this.animations,
       },
       projector2: {
         id: 'projector2',
@@ -50,6 +61,7 @@ export class DisplayManager {
         slideQueue: [],
         queueIndex: 0,
         style: savedStyles.projector2,
+        animations: this.animations,
       },
       obs: {
         id: 'obs',
@@ -65,8 +77,40 @@ export class DisplayManager {
         slideQueue: [],
         queueIndex: 0,
         style: savedStyles.obs,
+        animations: this.animations,
       },
     };
+  }
+
+  private loadSavedAnimations(): AnimationSettings {
+    const fallback: AnimationSettings = {
+      reduceAnimations: false,
+      projectorTransition: 'fade',
+      transitionDurationMs: 300,
+      overlayAnimationsEnabled: true,
+    };
+    try {
+      const row = getDb().prepare("SELECT value FROM app_settings WHERE key = 'general'").get() as
+        | { value: string }
+        | undefined;
+      if (row?.value) {
+        const parsed = JSON.parse(row.value) as { animations?: Partial<AnimationSettings> };
+        if (parsed?.animations) {
+          return { ...fallback, ...parsed.animations };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return fallback;
+  }
+
+  public setAnimations(animations: AnimationSettings): void {
+    this.animations = animations;
+    this.outputs.projector1.animations = animations;
+    this.outputs.projector2.animations = animations;
+    this.outputs.obs.animations = animations;
+    this.emit();
   }
 
   private loadSavedStyles(): Record<OutputId, OutputStyle> {

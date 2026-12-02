@@ -524,6 +524,9 @@ function registerIpcHandlers(): void {
     getDb()
       .prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('general', ?, datetime('now'))")
       .run(JSON.stringify(settings));
+    if (settings && typeof settings === 'object' && 'animations' in settings && settings.animations) {
+      displayManager.setAnimations(settings.animations);
+    }
     return { ok: true };
   });
   ipcMain.handle('history:add', (_e, entry: { item_type: string; item_id: string; title: string; subtitle?: string }) => {
