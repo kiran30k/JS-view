@@ -1,0 +1,248 @@
+import express from 'express';
+import http from 'http';
+import { WebSocketServer, WebSocket } from 'ws';
+import type { OutputState } from '../types/jsview';
+
+export class OverlayServer {
+  private server: http.Server | null = null;
+  private wss: WebSocketServer | null = null;
+  private port: number;
+  private latestState: OutputState | null = null;
+
+  constructor(port = 3948) {
+    this.port = port;
+  }
+
+  public start(port?: number): Promise<number> {
+    if (port) this.port = port;
+    return new Promise((resolve, reject) => {
+      if (this.server) {
+        resolve(this.port);
+        return;
+      }
+
+      const app = express();
+
+      // Serve transparent OBS browser overlay
+      app.get('/overlay/obs', (_req, res) => {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(this.getOverlayHtml());
+      });
+
+      app.get('/api/state', (_req, res) => {
+        res.json(this.latestState || {});
+      });
+
+      this.server = http.createServer(app);
+      this.wss = new WebSocketServer({ server: this.server, path: '/ws' });
+
+      this.wss.on('connection', (ws: WebSocket) => {
+        if (this.latestState) {
+          ws.send(JSON.stringify(this.latestState));
+        }
+      });
+
+      this.server.on('error', (err) => {
+        reject(err);
+      });
+
+      this.server.listen(this.port, '127.0.0.1', () => {
+        resolve(this.port);
+      });
+    });
+  }
+
+  public async restart(newPort: number): Promise<number> {
+    await this.stop();
+    return this.start(newPort);
+  }
+
+  public stop(): Promise<void> {
+    return new Promise((resolve) => {
+      if (this.wss) {
+        this.wss.close();
+        this.wss = null;
+      }
+      if (this.server) {
+        this.server.close(() => {
+          this.server = null;
+          resolve();
+        });
+      } else {
+        resolve();
+      }
+    });
+  }
+
+  public broadcast(state: OutputState): void {
+    this.latestState = state;
+    if (!this.wss) return;
+    const payload = JSON.stringify(state);
+    for (const client of this.wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(payload);
+      }
+    }
+  }
+
+  public getPort(): number {
+    return this.port;
+  }
+
+  private getOverlayHtml(): string {
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JS VIEW — OBS Transparent Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+Telugu:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans Telugu', sans-serif;
+    }
+    #stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      padding: 36px 64px;
+      transition: opacity 0.25s ease;
+    }
+    #card {
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px 36px;
+      border-radius: 14px;
+      transition: all 0.25s ease;
+    }
+    #title {
+      font-size: 0.55em;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+    #body {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #reference {
+      margin-top: 12px;
+      font-size: 0.52em;
+      font-weight: 600;
+      opacity: 0.92;
+    }
+  </style>
+</head>
+<body>
+  <div id="bg-layer" style="position:fixed;inset:0;z-index:0;display:none;"></div>
+  <div id="bg-scrim" style="position:fixed;inset:0;z-index:0;display:none;"></div>
+  <div id="stage" style="position:relative;z-index:1;">
+    <div id="card" style="display:none;">
+      <div id="title"></div>
+      <div id="body"></div>
+      <div id="reference"></div>
+    </div>
+  </div>
+  <script>
+    const bgLayer = document.getElementById('bg-layer');
+    const bgScrim = document.getElementById('bg-scrim');
+    const stage = document.getElementById('stage');
+    const card = document.getElementById('card');
+    const titleEl = document.getElementById('title');
+    const bodyEl = document.getElementById('body');
+    const refEl = document.getElementById('reference');
+
+    function applyBgCss(el, val) {
+      el.style.background = '';
+      el.style.backgroundColor = '';
+      el.style.backgroundImage = '';
+      if (!val || val === 'transparent') return;
+      if (val.startsWith('#')) el.style.backgroundColor = val;
+      else if (val.startsWith('linear-gradient') || val.startsWith('radial-gradient')) el.style.background = val;
+      else {
+        el.style.backgroundImage = 'url("' + val + '")';
+        el.style.backgroundSize = 'cover';
+        el.style.backgroundPosition = 'center';
+      }
+    }
+
+    function render(state) {
+      if (!state || !state.isLive || state.isClear || state.isBlack || !state.currentSlide) {
+        card.style.display = 'none';
+        bgLayer.style.display = 'none';
+        bgScrim.style.display = 'none';
+        document.body.style.background = (state && state.isBlack) ? '#000000' : 'transparent';
+        return;
+      }
+
+      document.body.style.background = 'transparent';
+      const s = state.style || {};
+      const slide = state.currentSlide;
+      const useBg = s.obsBgMode === 'background';
+      const sep = s.obsSeparateBg || {};
+      const activeBg = (slide.sourceType === 'song' && sep.song) || (slide.sourceType === 'bible' && sep.bible) || (slide.sourceType === 'announcement' && sep.announcement) || s.backgroundValue;
+
+      if (useBg && activeBg && activeBg !== 'transparent') {
+        bgLayer.style.display = 'block';
+        applyBgCss(bgLayer, activeBg);
+        bgLayer.style.filter = 'brightness(' + (s.obsBrightness ?? 100) + '%) blur(' + (s.obsBlur ?? 0) + 'px)';
+        bgLayer.style.opacity = String((s.obsOpacity ?? 85) / 100);
+        bgScrim.style.display = 'block';
+        bgScrim.style.backgroundColor = 'rgba(0,0,0,' + ((s.obsOverlayDarkness ?? 35) / 100) + ')';
+      } else {
+        bgLayer.style.display = 'none';
+        bgScrim.style.display = 'none';
+      }
+
+      const pos = slide.lowerThird ? 'lower-third' : (s.obsPosition || 'lower-third');
+      stage.style.alignItems = pos === 'top' ? 'flex-start' : pos === 'center' ? 'center' : 'flex-end';
+
+      card.style.display = 'block';
+      card.style.maxWidth = (s.obsMaxWidth || 1100) + 'px';
+      card.style.background = useBg ? 'transparent' : (s.obsBoxBg || 'rgba(11, 15, 23, 0.78)');
+      card.style.backdropFilter = useBg ? 'none' : 'blur(8px)';
+      card.style.color = s.textColor || '#FFFFFF';
+      card.style.fontFamily = s.fontFamily || "'Inter', 'Noto Sans Telugu', sans-serif";
+      card.style.fontSize = (s.fontSize || 38) + 'px';
+      card.style.textAlign = s.textAlign || 'center';
+      card.style.lineHeight = String(s.lineSpacing || 1.4);
+      card.style.textShadow = s.textShadow ? '0 2px 10px rgba(0,0,0,0.85)' : 'none';
+      card.style.webkitTextStroke = s.obsTextOutline ? '0.6px rgba(0,0,0,0.85)' : '';
+
+      titleEl.style.color = s.accentColor || '#D4A853';
+      titleEl.style.display = slide.subtitle ? 'block' : 'none';
+      titleEl.textContent = slide.subtitle || '';
+
+      bodyEl.textContent = slide.body || slide.title || '';
+
+      if (s.showReference !== false && slide.reference) {
+        refEl.style.display = 'block';
+        refEl.style.color = s.accentColor || '#D4A853';
+        refEl.textContent = slide.reference;
+      } else {
+        refEl.style.display = 'none';
+      }
+    }
+
+    function connect() {
+      const ws = new WebSocket('ws://' + location.host + '/ws');
+      ws.onmessage = (ev) => {
+        try { render(JSON.parse(ev.data)); } catch {}
+      };
+      ws.onclose = () => setTimeout(connect, 1500);
+    }
+    connect();
+  </script>
+</body>
+</html>`;
+  }
+}

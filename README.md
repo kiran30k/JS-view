@@ -1,0 +1,85 @@
+# JS VIEW — Professional Church Presentation & Live Streaming Desktop Application
+
+**Official Branding:** Jehovah Shammah House of Worship, Anantapuram  
+**Scripture Motto:** *"THEY SAW NO MAN, SAVE JESUS ONLY." — MATTHEW 17:8*
+
+---
+
+## 1. Overview
+
+**JS VIEW** is a Windows 10/11 offline-first desktop presentation and live-streaming application built with **Electron, React, TypeScript, Vite, Node.js, SQLite (`sql.js`), Tailwind CSS, and OBS WebSocket v5**.
+
+### Three Logical Presentation Outputs
+1. **Projector 1** — Main church projector (extended desktop fullscreen).
+2. **Projector 2** — Second church projector (extended desktop fullscreen).
+3. **OBS View** — Dedicated transparent HTML/CSS Browser Source overlay (`http://127.0.0.1:3948/overlay/obs`, configurable port).
+
+*(The Operator Dashboard runs on the operator's primary monitor and never counts as one of the three outputs.)*
+
+### Synchronization Modes
+- **Independent Mode:** All 3 outputs can display completely different content.
+- **Projector Sync Mode:** Projector 1 and Projector 2 show identical content; OBS View remains independent.
+- **Full Sync Mode:** All 3 outputs show the same slide, while OBS View retains its transparent overlay styling.
+
+---
+
+## 2. Setup & Development Instructions
+
+### Prerequisites
+- Node.js 20+ (tested on Node v24.19.0)
+- Windows 10 or Windows 11
+
+### Install & Run
+```powershell
+npm install
+npm run build
+npm start
+```
+
+### Development Mode (Hot Reload)
+```powershell
+npm run dev
+```
+
+### Build Windows Installer (`.exe` NSIS)
+```powershell
+npm run package:win
+```
+The installer will be generated in `release/JS-VIEW-Setup-1.0.0.exe`.
+
+---
+
+## 3. User Guide
+
+### Hebron Songs of Zion
+- Collections are kept strictly separate:
+  1. *Songs of Zion — Telugu (సీయోను పాటలు)*
+  2. *Youth Songs of Zion — Telugu (సీయోను యవ్వనస్థుల పాటలు)*
+  3. *Youth Songs of Zion — English*
+  4. *Hebron Songs of Zion — English Collections*
+  5. *Songs of Zion — Roman Telugu*
+- **Authorized Data Acquisition:** JS VIEW does **not** bundle fabricated or unauthorized lyrics. To request official songbook exports (JSON/CSV/Excel), contact:
+  - **Hebron World:** `https://www.hebronworld.com/songs` (Contact page on `hebronworld.com`)
+  - **Songs of Zion Telugu App Publisher:** Conquerors Technologies (`info@conquerorstech.net` / `info@conquerorstech.com`)
+- **Import & OCR:** Use **Hebron Songs → Import & OCR** to import `.csv`, `.xlsx`, `.json`, `.txt`, `.pdf`, or scanned page images (`.png`/`.jpg` with Tesseract English+Telugu OCR). Unclear OCR items are automatically flagged as `Awaiting OCR Review`.
+- **Completeness Report:** View imported counts, duplicates, missing titles, incomplete lyrics, and OCR review queues in **Hebron Songs → Completeness Report**.
+
+### Bible Module (Telugu & English KJV)
+- All 66 Old and New Testament books are pre-seeded with both English and Telugu book names.
+- Click **Import JSON** in the Bible module to load your authorized KJV or Telugu Bible JSON dataset into SQLite.
+- Search by reference (e.g., `Matthew 17:8`) or keyword, select single or multiple verses, and customize per-output styling.
+
+### OBS Studio Integration
+1. In OBS Studio, enable **Tools → WebSocket Server Settings** (default port `4455`).
+2. In JS VIEW → **OBS Settings**, enter Host (`127.0.0.1`), Port (`4455`), and Password, then click **Save & Connect**.
+3. Copy the overlay URL (`http://127.0.0.1:3948/overlay/obs`) and add it in OBS as a **Browser Source** (`1920×1080`). No custom CSS is needed—background transparency is automatic.
+
+### Keyboard Shortcuts
+- `Space` / `Right Arrow`: Next slide
+- `Left Arrow`: Previous slide
+- `B`: Toggle Black screen
+- `Esc`: Exit fullscreen on active projector
+- `Ctrl + F`: Jump to Song Search
+
+### Backup & Restore
+- Go to **Settings → Database Backup & Restore** to export or restore a full `.zip` archive of `jsview.sqlite`.

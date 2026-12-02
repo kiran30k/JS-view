@@ -1,0 +1,300 @@
+import React, { useEffect, useState } from 'react';
+import { Radio, Wifi, WifiOff, RefreshCw, Eye, EyeOff, Copy, Check } from 'lucide-react';
+import type { ObsConfig, OutputState } from '../types/jsview';
+
+interface ObsSettingsPageProps {
+  obsConfig: ObsConfig;
+  obsOutput: OutputState;
+}
+
+export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obsOutput }) => {
+  const [host, setHost] = useState(obsConfig.host);
+  const [port, setPort] = useState(obsConfig.port);
+  const [password, setPassword] = useState(obsConfig.password);
+  const [overlayPort, setOverlayPort] = useState(obsConfig.overlayPort);
+  const [autoConnect, setAutoConnect] = useState(obsConfig.autoConnect);
+  const [obsRoom, setObsRoom] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('jsview:obsRoom') || '"jehovah-shammah"');
+    } catch {
+      return 'jehovah-shammah';
+    }
+  });
+  const [statusMsg, setStatusMsg] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [sceneItems, setSceneItems] = useState<{ sceneItemId: number; sourceName: string; sceneItemEnabled: boolean }[]>([]);
+
+  useEffect(() => {
+    setHost(obsConfig.host);
+    setPort(obsConfig.port);
+    setPassword(obsConfig.password);
+    setOverlayPort(obsConfig.overlayPort);
+    setAutoConnect(obsConfig.autoConnect);
+    if (obsConfig.connected && obsConfig.currentScene) {
+      window.jsview.getObsSceneItems(obsConfig.currentScene).then(setSceneItems).catch(() => {});
+    }
+  }, [obsConfig]);
+
+  const isWebMode = typeof window !== 'undefined' && window.location.protocol.startsWith('http') && !window.location.hostname.includes('127.0.0.1');
+  const overlayUrl = isWebMode
+    ? `${window.location.origin}${window.location.pathname}#/overlay/obs?room=${encodeURIComponent(obsRoom)}`
+    : `http://127.0.0.1:${overlayPort}/overlay/obs`;
+
+  const handleSaveAndConnect = async () => {
+    await window.jsview.saveObsConfig({ host, port: Number(port), password, overlayPort: Number(overlayPort), autoConnect });
+    const res = await window.jsview.connectObs();
+    setStatusMsg(res.ok ? 'Connected to OBS Studio!' : `Connection error: ${res.error}`);
+  };
+
+  const handleApplyOverlayPort = async () => {
+    await window.jsview.restartOverlayServer(Number(overlayPort));
+    setStatusMsg(`OBS Browser Overlay server restarted on port ${overlayPort}`);
+  };
+
+  const handleCopyUrl = () => {
+    navigator.clipboard.writeText(overlayUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="p-6 space-y-6 overflow-y-auto h-full">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-white">OBS Studio Integration</h2>
+          <p className="text-xs text-slate-400">
+            Connect via OBS WebSocket v5 and configure the transparent Browser Source overlay.
+          </p>
+        </div>
+        <div
+          className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 ${
+            obsConfig.connected
+              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+              : 'bg-slate-800 text-slate-400 border border-[#232F46]'
+          }`}
+        >
+          {obsConfig.connected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+          {obsConfig.connected ? 'Connected to OBS' : 'Disconnected'}
+        </div>
+      </div>
+
+      {statusMsg && (
+        <div className="bg-[#161F30] border border-amber-500/40 rounded-xl px-4 py-2.5 text-xs text-amber-200">
+          {statusMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* WebSocket Settings */}
+        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
+          <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+            <Radio className="w-4 h-4 text-rose-400" /> OBS WebSocket Connection
+          </h3>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Host / IP</label>
+              <input
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+                className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">WebSocket Port</label>
+              <input
+                type="number"
+                value={port}
+                onChange={(e) => setPort(Number(e.target.value))}
+                className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-1">WebSocket Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Leave empty if OBS auth is disabled"
+              className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoConnect}
+              onChange={(e) => setAutoConnect(e.target.checked)}
+              className="rounded border-slate-600"
+            />
+            Auto-connect &amp; reconnect on disconnection
+          </label>
+          <div className="flex gap-2 pt-1">
+            <button
+              onClick={handleSaveAndConnect}
+              className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+            >
+              {obsConfig.connected ? 'Reconnect' : 'Save & Connect'}
+            </button>
+            {obsConfig.connected && (
+              <button
+                onClick={() => window.jsview.disconnectObs()}
+                className="px-4 py-2 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold"
+              >
+                Disconnect
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Browser Overlay URL & Styling */}
+        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
+          <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+            Transparent OBS Browser Source
+          </h3>
+          <div className="flex gap-2">
+            <input
+              readOnly
+              value={overlayUrl}
+              className="flex-1 bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs font-mono text-amber-300"
+            />
+            <button
+              onClick={handleCopyUrl}
+              className="px-3 py-2 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs text-slate-200 flex items-center gap-1"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+
+          <div className="flex items-end gap-2">
+            {isWebMode ? (
+              <div className="flex-1">
+                <label className="block text-[11px] text-slate-400 mb-1">OBS Sync Room ID (matches Browser Source URL)</label>
+                <input
+                  value={obsRoom}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/[^a-zA-Z0-9_-]/g, '');
+                    setObsRoom(v);
+                    localStorage.setItem('jsview:obsRoom', JSON.stringify(v || 'jehovah-shammah'));
+                  }}
+                  className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                />
+              </div>
+            ) : (
+              <>
+                <div className="flex-1">
+                  <label className="block text-[11px] text-slate-400 mb-1">Overlay Server Port</label>
+                  <input
+                    type="number"
+                    value={overlayPort}
+                    onChange={(e) => setOverlayPort(Number(e.target.value))}
+                    className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <button
+                  onClick={handleApplyOverlayPort}
+                  className="px-4 py-2 rounded-lg bg-[#9E3424] hover:bg-[#b53c2a] text-white text-xs font-semibold"
+                >
+                  Apply Port
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">OBS Layout Position</label>
+              <select
+                value={obsOutput.style.obsPosition}
+                onChange={(e) => window.jsview.updateOutputStyle('obs', { obsPosition: e.target.value })}
+                className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-2.5 py-2 text-xs text-white"
+              >
+                <option value="lower-third">Lower Third</option>
+                <option value="center">Center</option>
+                <option value="top">Top</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Font Size ({obsOutput.style.fontSize}px)</label>
+              <input
+                type="range"
+                min={22}
+                max={64}
+                value={obsOutput.style.fontSize}
+                onChange={(e) => window.jsview.updateOutputStyle('obs', { fontSize: Number(e.target.value) })}
+                className="w-full mt-2"
+              />
+            </div>
+          </div>
+
+          <div className="bg-[#0B0F17] border border-[#1E293B] rounded-lg p-2.5 text-[11px] text-slate-400 space-y-1">
+            <div className="font-semibold text-slate-300">How to add in OBS Studio:</div>
+            <div>1. In OBS Studio, click <strong>+</strong> under Sources → <strong>Browser</strong>.</div>
+            <div>2. Paste <code className="text-amber-300">{overlayUrl}</code>, set Width <strong>1920</strong>, Height <strong>1080</strong>.</div>
+            <div>3. Leave Custom CSS empty — JS VIEW renders a 100% transparent background automatically.</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Live OBS Scenes & Sources */}
+      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+            OBS Scenes &amp; Sources
+          </h3>
+          <button
+            onClick={() => window.jsview.refreshObsScenes()}
+            disabled={!obsConfig.connected}
+            className="px-2.5 py-1 rounded bg-[#161F30] text-xs text-slate-300 flex items-center gap-1 disabled:opacity-40"
+          >
+            <RefreshCw className="w-3 h-3" /> Refresh
+          </button>
+        </div>
+
+        {!obsConfig.connected ? (
+          <p className="text-xs text-slate-500">Connect to OBS Studio above to view and switch scenes/sources.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <div className="text-[11px] text-slate-400 font-medium">Scenes</div>
+              {obsConfig.scenes.map((sc) => (
+                <button
+                  key={sc}
+                  onClick={() => window.jsview.setObsScene(sc)}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium border ${
+                    obsConfig.currentScene === sc
+                      ? 'bg-[#9E3424] border-[#9E3424] text-white'
+                      : 'bg-[#0B0F17] border-[#1E293B] text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  {sc}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-[11px] text-slate-400 font-medium">
+                Sources in "{obsConfig.currentScene}"
+              </div>
+              {sceneItems.map((item) => (
+                <div
+                  key={item.sceneItemId}
+                  className="flex items-center justify-between bg-[#0B0F17] border border-[#1E293B] px-3 py-2 rounded-lg text-xs"
+                >
+                  <span className="text-slate-200">{item.sourceName}</span>
+                  <button
+                    onClick={() =>
+                      window.jsview.toggleObsSceneItem(obsConfig.currentScene, item.sceneItemId, !item.sceneItemEnabled)
+                    }
+                    className={`p-1 rounded ${item.sceneItemEnabled ? 'text-emerald-400' : 'text-slate-500'}`}
+                  >
+                    {item.sceneItemEnabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,42 @@
+{
+  appId: 'org.jehovahshammah.jsview',
+  productName: 'JS VIEW',
+  copyright: 'Copyright © 2026 Jehovah Shammah House of Worship, Anantapuram',
+  directories: {
+    output: 'installer-out',
+    buildResources: 'assets/branding',
+  },
+  files: [
+    'dist/**/*',
+    'dist-electron/**/*',
+    'assets/**/*',
+    'package.json',
+  ],
+  extraResources: [
+    {
+      from: 'assets',
+      to: 'assets',
+    },
+  ],
+  win: {
+    signAndEditExecutable: false,
+    target: [
+      {
+        target: 'nsis',
+        arch: ['x64'],
+      },
+    ],
+    icon: 'assets/branding/js-view-logo.ico',
+    artifactName: 'JS-VIEW-Setup-${version}.${ext}',
+  },
+  nsis: {
+    oneClick: false,
+    allowToChangeInstallationDirectory: true,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
+    shortcutName: 'JS VIEW',
+    installerIcon: 'assets/branding/js-view-logo.ico',
+    uninstallerIcon: 'assets/branding/js-view-logo.ico',
+    installerHeaderIcon: 'assets/branding/js-view-logo.ico',
+  },
+}
