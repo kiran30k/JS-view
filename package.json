@@ -11,7 +11,8 @@
     "build": "npm run build:renderer && npm run build:electron",
     "start": "npm run build && electron .",
     "package:win": "npm run build && electron-builder --win --x64",
-    "rebuild": "echo No native rebuild needed"
+    "rebuild": "echo No native rebuild needed",
+    "test:smoke": "node scripts/smoke-test.js"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.12",
