@@ -180,11 +180,14 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
       const res = await (window.jsview.importSongFile as (f: string | File, id: number, s: string) => Promise<{
         imported: number;
         skipped: number;
+        duplicatesSkipped?: number;
         flaggedForOcr: number;
         errors: string[];
       }>)(fileOrPath, importBookId, importSourceName);
       setImportStatus(
-        `Imported: ${res.imported} | Skipped: ${res.skipped} | Flagged for OCR Review: ${res.flaggedForOcr}${
+        `Imported: ${res.imported} | Skipped: ${res.skipped}${
+          res.duplicatesSkipped !== undefined ? ` (Duplicates: ${res.duplicatesSkipped})` : ''
+        } | Flagged for OCR Review: ${res.flaggedForOcr}${
           res.errors.length ? ` | Notes: ${res.errors.join('; ')}` : ''
         }`
       );

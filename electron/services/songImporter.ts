@@ -20,6 +20,7 @@ export interface ImportedSongRow {
 export interface ImportSummary {
   imported: number;
   skipped: number;
+  duplicatesSkipped: number;
   flaggedForOcr: number;
   errors: string[];
 }
@@ -152,8 +153,12 @@ export async function importSongsFromFile(
 
   let imported = 0;
   let skipped = 0;
+  let duplicatesSkipped = 0;
   let flaggedForOcr = 0;
 
+  const findDuplicate = db.prepare(
+    'SELECT id FROM songs WHERE songbook_id = ? AND song_number = ? AND title = ? LIMIT 1'
+  );
   const insertSong = db.prepare(`
     INSERT INTO songs (songbook_id, song_number, title, language, full_lyrics, source_info, page_reference, verification_status, needs_ocr_review)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -174,14 +179,22 @@ export async function importSongsFromFile(
         skipped++;
         continue;
       }
+      const songNumber = row.song_number || 'UNNUMBERED';
+      const title = row.title || 'Untitled (Verify)';
+      if (findDuplicate.get(songbookId, songNumber, title)) {
+        skipped++;
+        duplicatesSkipped++;
+        continue;
+      }
+
       const needsReview = row.needs_ocr_review ? 1 : 0;
       if (needsReview) flaggedForOcr++;
       const status: CollectionStatus = needsReview ? 'Awaiting OCR Review' : 'Awaiting Verification';
 
       const info = insertSong.run(
         songbookId,
-        row.song_number || 'UNNUMBERED',
-        row.title || 'Untitled (Verify)',
+        songNumber,
+        title,
         row.language || book.language,
         row.lyrics,
         sourceName || path.basename(filePath),
@@ -217,18 +230,69 @@ export async function importSongsFromFile(
   });
 
   tx();
-  return { imported, skipped, flaggedForOcr, errors };
+  return { imported, skipped, duplicatesSkipped, flaggedForOcr, errors };
 }
 
-function parsePlainTextSongbook(
+export function parsePlainTextSongbook(
   text: string,
   pageRef = '',
   isOcr = false,
   confidence?: number
 ): ImportedSongRow[] {
-  // Split by song headers like "#123", "Song 123:", or "123. Title"
-  const chunks = text.split(/(?=^(?:#|Song\s+|పాట\s*)?\d{1,4}[.:\s-]+)/m).map((c) => c.trim()).filter(Boolean);
-  if (chunks.length === 0 && text.trim()) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const explicitHeaderRe = /^(?:#|Song\s+|పాట\s*)(\d{1,4})[.:\s-]*(.*)$/i;
+  const bareHeaderRe = /^(\d{1,4})[.:\-)]\s+(.+)$/;
+
+  // Limitation: if a plain-text songbook uses bare "N. Title" headers (without # / Song / పాట)
+  // starting at song #1, a numbered stanza like "2. ..." after a blank line has number > 1
+  // and cannot be distinguished from song #2 without explicit markers.
+  const songs: { songNumber: string; title: string; bodyLines: string[] }[] = [];
+  let current: { songNumber: string; title: string; bodyLines: string[] } | null = null;
+  let lastSongNum = 0;
+  let prevBlank = true;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    const explicitMatch = trimmed.match(explicitHeaderRe);
+    const bareMatch = !explicitMatch && prevBlank ? trimmed.match(bareHeaderRe) : null;
+
+    if (explicitMatch) {
+      const num = Number(explicitMatch[1]);
+      if (current) songs.push(current);
+      current = {
+        songNumber: explicitMatch[1],
+        title: explicitMatch[2].trim(),
+        bodyLines: [],
+      };
+      if (num > lastSongNum) lastSongNum = num;
+      prevBlank = false;
+      continue;
+    }
+
+    if (bareMatch) {
+      const num = Number(bareMatch[1]);
+      if (num > lastSongNum) {
+        if (current) songs.push(current);
+        current = {
+          songNumber: bareMatch[1],
+          title: bareMatch[2].trim(),
+          bodyLines: [],
+        };
+        lastSongNum = num;
+        prevBlank = false;
+        continue;
+      }
+    }
+
+    if (current) {
+      current.bodyLines.push(rawLine);
+    }
+    prevBlank = trimmed.length === 0;
+  }
+
+  if (current) songs.push(current);
+
+  if (songs.length === 0 && text.trim()) {
     return [
       {
         song_number: '',
@@ -241,17 +305,12 @@ function parsePlainTextSongbook(
     ];
   }
 
-  return chunks.map((chunk) => {
-    const lines = chunk.split('\n');
-    const header = lines[0].trim();
-    const match = header.match(/^(?:#|Song\s+|పాట\s*)?(\d{1,4})[.:\s-]+(.*)$/i);
-    const songNumber = match ? match[1] : '';
-    const title = match ? match[2].trim() : header;
-    const lyrics = lines.slice(1).join('\n').trim();
+  return songs.map((s) => {
+    const lyrics = s.bodyLines.join('\n').trim();
     const lowConfidence = isOcr && (confidence === undefined || confidence < 85 || !lyrics);
     return {
-      song_number: songNumber,
-      title,
+      song_number: s.songNumber,
+      title: s.title,
       lyrics,
       page_reference: pageRef,
       needs_ocr_review: isOcr || lowConfidence,
