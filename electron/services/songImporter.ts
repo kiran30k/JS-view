@@ -89,16 +89,17 @@ function resolveTessdataDir(): string {
   return devDir;
 }
 
-function resolveTesseractWorkerPath(): string | undefined {
-  try {
-    const resolved = require.resolve('tesseract.js/src/worker-script/node/index.js');
-    if (resolved.includes('app.asar') && !resolved.includes('app.asar.unpacked')) {
-      const unpacked = resolved.replace('app.asar', 'app.asar.unpacked');
-      if (fs.existsSync(unpacked)) return unpacked;
+function seedTessdataCache(langPath: string, cachePath: string, langs: string[]): void {
+  fs.mkdirSync(cachePath, { recursive: true });
+  for (const lang of langs) {
+    const src = path.join(langPath, `${lang}.traineddata`);
+    const dst = path.join(cachePath, `${lang}.traineddata`);
+    if (fs.existsSync(src)) {
+      const srcSize = fs.statSync(src).size;
+      if (!fs.existsSync(dst) || fs.statSync(dst).size !== srcSize) {
+        fs.copyFileSync(src, dst);
+      }
     }
-    return resolved;
-  } catch {
-    return undefined;
   }
 }
 
@@ -158,13 +159,13 @@ export async function importSongsFromFile(
   } else if (['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'].includes(ext)) {
     const langPath = resolveTessdataDir();
     const cachePath = path.join(app.getPath('userData'), 'tessdata-cache');
-    fs.mkdirSync(cachePath, { recursive: true });
-    const workerPath = resolveTesseractWorkerPath();
+    // tesseract.js v5 treats env==='electron' as non-node and tries node-fetch on langPath;
+    // pre-seeding cachePath lets it read local .traineddata files via fs.readFile offline.
+    seedTessdataCache(langPath, cachePath, ['eng', 'tel']);
     const worker = await createWorker(['eng', 'tel'], 1, {
       langPath,
       cachePath,
       gzip: false,
-      ...(workerPath ? { workerPath } : {}),
     });
     const { data } = await worker.recognize(filePath);
     await worker.terminate();
