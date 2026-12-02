@@ -1,6 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, screen } from 'electron';
 import path from 'path';
 import fs from 'fs';
+import { pathToFileURL } from 'url';
 import { initDatabase, getDb, closeDatabase, flushDatabase } from './db/database';
 import { DisplayManager } from './services/displayManager';
 import { OverlayServer } from './services/overlayServer';
@@ -72,8 +73,17 @@ function createMainWindow(): void {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false, // Allows local media file:// playback in dashboard & projectors
     },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowedPrefix = isDev
+      ? 'http://127.0.0.1:5173/'
+      : pathToFileURL(path.join(__dirname, '../dist/index.html')).toString();
+    if (!targetUrl.startsWith(allowedPrefix)) {
+      event.preventDefault();
+    }
   });
 
   if (isDev) {
@@ -558,6 +568,13 @@ function registerIpcHandlers(): void {
   });
 }
 
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'jsview-media',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+  },
+]);
+
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
@@ -571,6 +588,15 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(async () => {
+    protocol.handle('jsview-media', (request) => {
+      const url = new URL(request.url);
+      let filePath = decodeURIComponent(url.pathname);
+      if (process.platform === 'win32' && /^\/[A-Za-z]:/.test(filePath)) {
+        filePath = filePath.slice(1);
+      }
+      return net.fetch(pathToFileURL(path.normalize(filePath)).toString());
+    });
+
     await initDatabase();
     ensureBibleBooksSeeded();
     seedBuiltinBiblesIfEmpty();

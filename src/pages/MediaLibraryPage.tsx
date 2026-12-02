@@ -3,18 +3,11 @@ import { Film, Upload, Search, Trash2, Send, Image as ImageIcon, Music } from 'l
 import type { MediaFile, OutputId, SlideContent } from '../types/jsview';
 import { useUi } from '../components/ToastContext';
 import { CardGridSkeleton } from '../components/Skeleton';
+import { toMediaUrl } from '../utils/mediaUrl';
 
 interface MediaLibraryPageProps {
   selectedOutput: OutputId;
   onSendSlide: (slide: SlideContent) => void;
-}
-
-function toMediaUrl(src: string): string {
-  if (!src) return '';
-  if (src.startsWith('blob:') || src.startsWith('data:') || src.startsWith('http://') || src.startsWith('https://')) {
-    return src;
-  }
-  return `file://${src.replace(/\\/g, '/')}`;
 }
 
 export const MediaLibraryPage: React.FC<MediaLibraryPageProps> = ({ selectedOutput, onSendSlide }) => {

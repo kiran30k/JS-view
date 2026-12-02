@@ -12,14 +12,13 @@ interface BackgroundsPageProps {
 type CategoryTab = 'all' | 'worship' | 'bible' | 'lyrics' | 'programme' | 'favourites' | 'custom';
 type ObsContentTarget = 'all' | 'song' | 'bible' | 'announcement';
 
+import { toMediaUrl } from '../utils/mediaUrl';
+
 function bgThumbStyle(val: string): React.CSSProperties {
   if (!val || val === 'transparent') return {};
   if (val.startsWith('#')) return { backgroundColor: val };
   if (val.startsWith('linear-gradient') || val.startsWith('radial-gradient')) return { background: val };
-  const safeUrl = val.startsWith('data:') || val.startsWith('blob:') || val.startsWith('http')
-    ? val
-    : `file://${val.replace(/\\/g, '/')}`;
-  return { backgroundImage: `url("${safeUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' };
+  return { backgroundImage: `url("${toMediaUrl(val)}")`, backgroundSize: 'cover', backgroundPosition: 'center' };
 }
 
 export const BackgroundsPage: React.FC<BackgroundsPageProps> = ({

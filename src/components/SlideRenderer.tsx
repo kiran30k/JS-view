@@ -1,18 +1,11 @@
 import React from 'react';
 import type { OutputState, SlideContent } from '../types/jsview';
+import { toMediaUrl } from '../utils/mediaUrl';
 
 interface SlideRendererProps {
   output: OutputState;
   slideOverride?: SlideContent | null;
   compact?: boolean;
-}
-
-function toMediaUrl(src: string): string {
-  if (!src) return '';
-  if (src.startsWith('blob:') || src.startsWith('data:') || src.startsWith('http://') || src.startsWith('https://')) {
-    return src;
-  }
-  return `file://${src.replace(/\\/g, '/')}`;
 }
 
 function resolveBackgroundCss(val: string, type?: string): React.CSSProperties {
