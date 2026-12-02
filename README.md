@@ -87,3 +87,11 @@ When running the web build on Netlify, `/api/obs-sync` requires:
 
 ### Backup & Restore
 - Go to **Settings → Database Backup & Restore** to export or restore a full `.zip` archive of `jsview.sqlite`.
+
+### Animations & Transitions
+- Go to **Settings → Animations (యానిమేషన్లు)** to configure:
+  - **Reduce Animations**: disables all dashboard, projector, and overlay animations (also respects the OS `prefers-reduced-motion` setting).
+  - **Projector Slide Transition**: `None (Instant Cut)`, `Fade (Default)`, `Slide Up`, or `Zoom-In (Subtle)`.
+  - **Transition Duration**: `100–800 ms` (applies to Projector 1, Projector 2, and the in-app preview across all sync modes; Black/Clear fades over `200 ms`, and `Esc` cuts immediately).
+  - **OBS Overlay Animations**: enables or disables the slide/fade enter (`350 ms`) and fade exit (`250 ms`) transitions on the transparent OBS Browser Source overlay.
+  - **Live Preview**: test the configured transition on English and Telugu sample slides before saving.
