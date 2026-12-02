@@ -17,14 +17,31 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 function getCorsHeaders(req: Request): Record<string, string> {
-  let allowedOrigin = process.env.OBS_SYNC_ALLOWED_ORIGIN || '';
-  if (!allowedOrigin) {
-    try {
-      allowedOrigin = new URL(req.url).origin;
-    } catch {
-      allowedOrigin = '';
-    }
+  const reqOrigin = req.headers.get('origin') || '';
+  let selfOrigin = '';
+  try {
+    selfOrigin = new URL(req.url).origin;
+  } catch {
+    selfOrigin = '';
   }
+
+  const configured = (process.env.OBS_SYNC_ALLOWED_ORIGIN || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  let allowedOrigin = selfOrigin;
+  if (reqOrigin) {
+    const isLocalDesktopDev = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(reqOrigin);
+    if (reqOrigin === selfOrigin || configured.includes(reqOrigin) || isLocalDesktopDev) {
+      allowedOrigin = reqOrigin;
+    } else if (configured.length > 0) {
+      allowedOrigin = configured[0];
+    }
+  } else if (configured.length > 0) {
+    allowedOrigin = configured[0];
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',

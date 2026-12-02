@@ -205,10 +205,19 @@ async function testVercelObsSync() {
     let r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'PUT' }));
     assert.strictEqual(r.status, 405);
 
-    // 400 missing room
+    // 400 missing room + CORS check (same-origin and local desktop dev, never '*')
     r = await handler(new Request('https://x.test/api/obs-sync', { method: 'GET' }));
     assert.strictEqual(r.status, 400);
     assert.strictEqual(r.headers.get('access-control-allow-origin'), 'https://x.test');
+
+    r = await handler(
+      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+        method: 'OPTIONS',
+        headers: { Origin: 'http://127.0.0.1:5173' },
+      })
+    );
+    assert.strictEqual(r.status, 204);
+    assert.strictEqual(r.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
 
     // 503 storage not configured in production when no Redis env vars
     process.env.NODE_ENV = 'production';
