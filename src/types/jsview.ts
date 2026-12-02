@@ -275,6 +275,15 @@ export interface ShortcutMap {
   save: string;
 }
 
+export type ProjectorTransitionType = 'none' | 'fade' | 'slide-up' | 'zoom-in';
+
+export interface AnimationSettings {
+  reduceAnimations: boolean;
+  projectorTransition: ProjectorTransitionType;
+  transitionDurationMs: number;
+  overlayAnimationsEnabled: boolean;
+}
+
 export interface AppSettings {
   language: 'en' | 'te';
   theme: 'dark';
@@ -283,4 +292,5 @@ export interface AppSettings {
   teluguFont: string;
   englishFont: string;
   shortcuts: ShortcutMap;
+  animations?: AnimationSettings;
 }

@@ -8,6 +8,7 @@ import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { WelcomeBanner } from './components/WelcomeBanner';
 import { DashboardSkeleton } from './components/Skeleton';
 import { UiProvider, useUi } from './components/ToastContext';
+import { applyReduceAnimations, resolveAnimationSettings } from './utils/animations';
 import { DashboardPage } from './pages/DashboardPage';
 import { BiblePage } from './pages/BiblePage';
 import { HebronSongsPage } from './pages/HebronSongsPage';
@@ -58,6 +59,18 @@ const MainDashboard: React.FC = () => {
   });
 
   useEffect(() => {
+    window.jsview.getSettings().then((s: { animations?: { reduceAnimations?: boolean } }) => {
+      applyReduceAnimations(resolveAnimationSettings(s?.animations).reduceAnimations);
+    }).catch(() => {});
+
+    const onSettingsChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ animations?: { reduceAnimations?: boolean } }>).detail;
+      if (detail?.animations !== undefined) {
+        applyReduceAnimations(resolveAnimationSettings(detail.animations).reduceAnimations);
+      }
+    };
+    window.addEventListener('jsview:settings-changed', onSettingsChanged);
+
     window.jsview.getOutputState().then((res: { outputs: Record<OutputId, OutputState>; syncMode: SyncMode }) => {
       setOutputs(res.outputs);
       setSyncMode(res.syncMode);
@@ -84,6 +97,7 @@ const MainDashboard: React.FC = () => {
     });
 
     return () => {
+      window.removeEventListener('jsview:settings-changed', onSettingsChanged);
       unsubOut();
       unsubObs();
     };
