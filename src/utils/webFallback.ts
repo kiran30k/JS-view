@@ -370,7 +370,7 @@ export function initWebFallbackIfNeeded(): void {
       );
     }, 2500);
     try {
-      const res = await fetch(`./assets/bibles/${file}`);
+      const res = await fetch(`${import.meta.env.BASE_URL}assets/bibles/${file}`);
       const text = (await res.text()).replace(/^\uFEFF/, '');
       bibleCache[trans] = JSON.parse(text);
       return bibleCache[trans]!;

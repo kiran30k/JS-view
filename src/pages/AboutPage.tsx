@@ -5,7 +5,7 @@ export const AboutPage: React.FC = () => {
     <div className="p-8 overflow-y-auto h-full flex flex-col items-center justify-center text-center">
       <div className="max-w-xl bg-[#111827] border border-[#232F46] rounded-2xl p-8 space-y-4 shadow-2xl">
         <img
-          src="./assets/branding/js-view-logo.png"
+          src={`${import.meta.env.BASE_URL}assets/branding/js-view-logo.png`}
           alt="JS VIEW Official Logo"
           className="w-36 h-36 rounded-full object-contain mx-auto"
         />

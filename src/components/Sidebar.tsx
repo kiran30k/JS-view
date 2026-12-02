@@ -41,7 +41,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
       {/* Official JS VIEW Branding */}
       <div className="p-4 border-b border-[#1E293B] flex items-center gap-3">
         <img
-          src="./assets/branding/js-view-logo.png"
+          src={`${import.meta.env.BASE_URL}assets/branding/js-view-logo.png`}
           alt="JS VIEW Official Logo"
           className="w-12 h-12 rounded-full object-contain shrink-0 bg-transparent"
         />

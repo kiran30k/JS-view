@@ -27,10 +27,11 @@ import { SplashWindow } from './outputs/SplashWindow';
 
 export function App() {
   const hash = window.location.hash;
-  if (hash === '#/splash') return <SplashWindow />;
-  if (hash === '#/projector/1') return <ProjectorWindow outputId="projector1" />;
-  if (hash === '#/projector/2') return <ProjectorWindow outputId="projector2" />;
-  if (hash === '#/overlay/obs') return <ObsOverlayWindow />;
+  const pathname = window.location.pathname;
+  if (hash === '#/splash' || pathname === '/splash') return <SplashWindow />;
+  if (hash === '#/projector/1' || pathname === '/projector/1') return <ProjectorWindow outputId="projector1" />;
+  if (hash === '#/projector/2' || pathname === '/projector/2') return <ProjectorWindow outputId="projector2" />;
+  if (hash.startsWith('#/overlay/obs') || pathname === '/overlay/obs') return <ObsOverlayWindow />;
 
   return (
     <UiProvider>
@@ -147,7 +148,7 @@ const MainDashboard: React.FC = () => {
       <div className="w-screen h-screen bg-[#0B0F17] flex flex-col overflow-hidden">
         <div className="p-6 flex items-center gap-3 border-b border-[#1E293B]">
           <img
-            src="./assets/branding/js-view-logo.png"
+            src={`${import.meta.env.BASE_URL}assets/branding/js-view-logo.png`}
             alt="JS VIEW Official Logo"
             className="w-12 h-12 rounded-full object-contain animate-pulse"
           />
@@ -192,7 +193,7 @@ const MainDashboard: React.FC = () => {
         </button>
         <div className="flex items-center gap-2">
           <img
-            src="./assets/branding/js-view-logo.png"
+            src={`${import.meta.env.BASE_URL}assets/branding/js-view-logo.png`}
             alt="JS VIEW"
             className="w-7 h-7 rounded-full object-contain"
           />
