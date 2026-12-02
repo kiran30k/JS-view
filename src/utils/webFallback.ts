@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import OBSWebSocket from 'obs-websocket-js';
 import { CURATED_OBS_BACKGROUNDS } from '../data/obsBackgrounds';
+import { getObsSyncUrl } from './obsSyncConfig';
 import type {
   Announcement,
   AppSettings,
@@ -317,8 +318,9 @@ export function initWebFallbackIfNeeded(): void {
     if (window.location.protocol.startsWith('http')) {
       const room = lsGet<string>('obsRoom', '').replace(/[^a-zA-Z0-9_-]/g, '');
       const token = lsGet<string>('obsSyncToken', '');
-      if (room && token) {
-        fetch(`/api/obs-sync?room=${encodeURIComponent(room)}`, {
+      const syncUrl = getObsSyncUrl();
+      if (room && token && syncUrl) {
+        fetch(`${syncUrl}?room=${encodeURIComponent(room)}`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -326,7 +328,26 @@ export function initWebFallbackIfNeeded(): void {
           },
           body: JSON.stringify({ obs: snap.outputs.obs, updatedAt: Date.now() }),
           keepalive: true,
-        }).catch(() => {});
+        })
+          .then(async (res) => {
+            if (!res.ok) {
+              const data = await res.json().catch(() => ({}));
+              window.dispatchEvent(
+                new CustomEvent('jsview:sync-status', {
+                  detail: { ok: false, status: res.status, error: data.error || `Sync failed (${res.status})` },
+                })
+              );
+            } else {
+              window.dispatchEvent(new CustomEvent('jsview:sync-status', { detail: { ok: true, status: 200 } }));
+            }
+          })
+          .catch(() => {
+            window.dispatchEvent(
+              new CustomEvent('jsview:sync-status', {
+                detail: { ok: false, status: 0, error: 'Cannot reach sync server' },
+              })
+            );
+          });
       }
     }
   };

@@ -168,10 +168,10 @@ async function testOverlayServer() {
   await s2.stop();
 }
 
-async function testNetlifyObsSync() {
+async function testVercelObsSync() {
   const outFile = path.join(process.cwd(), '.smoke-obs-sync.cjs');
   esbuild.buildSync({
-    entryPoints: [path.join(process.cwd(), 'netlify/functions/obs-sync.ts')],
+    entryPoints: [path.join(process.cwd(), 'api/obs-sync.ts')],
     bundle: false,
     platform: 'node',
     format: 'cjs',
@@ -179,20 +179,58 @@ async function testNetlifyObsSync() {
   });
 
   const origToken = process.env.OBS_SYNC_TOKEN;
+  const origNodeEnv = process.env.NODE_ENV;
+  const origRedisUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const origRedisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const origKvUrl = process.env.KV_REST_API_URL;
+  const origKvToken = process.env.KV_REST_API_TOKEN;
+  const origAllowMem = process.env.OBS_SYNC_ALLOW_MEMORY;
+
   try {
-    const handler = require(outFile).default;
+    const { createObsSyncHandler, GET: defaultGet } = require(outFile);
+    const fakeMap = new Map();
+    let lastTtl = 0;
+    const fakeStore = {
+      async get(k) {
+        return fakeMap.get(k) ?? null;
+      },
+      async set(k, v, ttl) {
+        lastTtl = ttl;
+        fakeMap.set(k, v);
+      },
+    };
+    const handler = createObsSyncHandler(fakeStore);
 
-    let r = await handler(new Request('https://x.test/api/obs-sync', { method: 'GET' }));
+    // 405 on unsupported method
+    let r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'PUT' }));
+    assert.strictEqual(r.status, 405);
+
+    // 400 missing room
+    r = await handler(new Request('https://x.test/api/obs-sync', { method: 'GET' }));
     assert.strictEqual(r.status, 400);
+    assert.strictEqual(r.headers.get('access-control-allow-origin'), 'https://x.test');
 
+    // 503 storage not configured in production when no Redis env vars
+    process.env.NODE_ENV = 'production';
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
+    delete process.env.OBS_SYNC_ALLOW_MEMORY;
+    r = await defaultGet(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'GET' }));
+    assert.strictEqual(r.status, 503);
+
+    // 503 no OBS_SYNC_TOKEN
     delete process.env.OBS_SYNC_TOKEN;
     r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'POST', body: '{}' }));
     assert.strictEqual(r.status, 503);
 
+    // 401 bad token
     process.env.OBS_SYNC_TOKEN = 'smoke-secret-token';
     r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'POST', body: '{}' }));
     assert.strictEqual(r.status, 401);
 
+    // 413 > 64KB
     const big = JSON.stringify({ pad: 'a'.repeat(70000) });
     r = await handler(
       new Request('https://x.test/api/obs-sync?room=smoke12345', {
@@ -203,6 +241,7 @@ async function testNetlifyObsSync() {
     );
     assert.strictEqual(r.status, 413);
 
+    // 400 non-JSON
     r = await handler(
       new Request('https://x.test/api/obs-sync?room=smoke12345', {
         method: 'POST',
@@ -212,6 +251,7 @@ async function testNetlifyObsSync() {
     );
     assert.strictEqual(r.status, 400);
 
+    // 200 valid POST + GET with 24h TTL
     r = await handler(
       new Request('https://x.test/api/obs-sync?room=smoke12345', {
         method: 'POST',
@@ -220,9 +260,27 @@ async function testNetlifyObsSync() {
       })
     );
     assert.strictEqual(r.status, 200);
+    assert.strictEqual(lastTtl, 86400);
+
+    r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'GET' }));
+    assert.strictEqual(r.status, 200);
+    const body = await r.json();
+    assert.strictEqual(body.updatedAt, 999);
   } finally {
     if (origToken === undefined) delete process.env.OBS_SYNC_TOKEN;
     else process.env.OBS_SYNC_TOKEN = origToken;
+    if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = origNodeEnv;
+    if (origRedisUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = origRedisUrl;
+    if (origRedisToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = origRedisToken;
+    if (origKvUrl === undefined) delete process.env.KV_REST_API_URL;
+    else process.env.KV_REST_API_URL = origKvUrl;
+    if (origKvToken === undefined) delete process.env.KV_REST_API_TOKEN;
+    else process.env.KV_REST_API_TOKEN = origKvToken;
+    if (origAllowMem === undefined) delete process.env.OBS_SYNC_ALLOW_MEMORY;
+    else process.env.OBS_SYNC_ALLOW_MEMORY = origAllowMem;
     fs.rmSync(outFile, { force: true });
   }
 }
@@ -233,7 +291,7 @@ async function testNetlifyObsSync() {
     await testSongImports();
     await testBackupRestore();
     await testOverlayServer();
-    await testNetlifyObsSync();
+    await testVercelObsSync();
     console.log('ALL SMOKE TESTS PASSED');
   } catch (err) {
     console.error('SMOKE TEST FAILED:', err);

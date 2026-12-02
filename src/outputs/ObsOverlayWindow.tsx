@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { OutputId, OutputState } from '../types/jsview';
 import { SlideRenderer } from '../components/SlideRenderer';
+import { getObsSyncUrl } from '../utils/obsSyncConfig';
 
 function getQueryParam(name: string): string {
   const hash = window.location.hash || '';
@@ -43,17 +44,18 @@ export const ObsOverlayWindow: React.FC = () => {
       if (res?.outputs?.obs) setState(res.outputs.obs);
     });
 
-    // Cross-process sync for OBS Studio Browser Source via Netlify Function + Blobs
+    // Cross-process sync for OBS Studio Browser Source via configurable sync endpoint
     let timer: number | undefined;
     if (window.location.protocol.startsWith('http')) {
       const room = getQueryParam('room').replace(/[^a-zA-Z0-9_-]/g, '');
       const token = getStoredToken();
-      if (room) {
+      const syncUrl = getObsSyncUrl(getQueryParam('syncUrl'));
+      if (room && syncUrl) {
         const poll = async () => {
           try {
             const headers: Record<string, string> = {};
             if (token) headers.Authorization = `Bearer ${token}`;
-            const res = await fetch(`/api/obs-sync?room=${encodeURIComponent(room)}`, {
+            const res = await fetch(`${syncUrl}?room=${encodeURIComponent(room)}`, {
               cache: 'no-store',
               headers,
             });

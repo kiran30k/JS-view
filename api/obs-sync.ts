@@ -1,5 +1,11 @@
-const memoryStore = new Map<string, string>();
+export interface ObsSyncStore {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, ttlSeconds: number): Promise<void>;
+}
+
 const MAX_BODY_BYTES = 64 * 1024;
+const ROOM_TTL_SECONDS = 24 * 60 * 60; // 24 hours
+const memoryStore = new Map<string, string>();
 
 function constantTimeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -10,14 +16,26 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function getCorsHeaders(): Record<string, string> {
-  return {
+function getCorsHeaders(req: Request): Record<string, string> {
+  let allowedOrigin = process.env.OBS_SYNC_ALLOWED_ORIGIN || '';
+  if (!allowedOrigin) {
+    try {
+      allowedOrigin = new URL(req.url).origin;
+    } catch {
+      allowedOrigin = '';
+    }
+  }
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Cache-Control': 'no-store, max-age=0',
   };
+  if (allowedOrigin) {
+    headers['Access-Control-Allow-Origin'] = allowedOrigin;
+    headers['Vary'] = 'Origin';
+  }
+  return headers;
 }
 
 function getRoom(req: Request): string {
@@ -25,76 +43,175 @@ function getRoom(req: Request): string {
   return (url.searchParams.get('room') || '').replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-export function OPTIONS() {
-  return new Response(null, { status: 204, headers: getCorsHeaders() });
+function resolveStore(storeOverride?: ObsSyncStore): ObsSyncStore | null {
+  if (storeOverride) return storeOverride;
+
+  const restUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const restToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+
+  if (restUrl && restToken) {
+    const endpoint = restUrl.replace(/\/$/, '');
+    return {
+      async get(key: string): Promise<string | null> {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${restToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(['GET', key]),
+        });
+        if (!res.ok) throw new Error(`Redis GET failed (${res.status})`);
+        const data = (await res.json()) as { result?: string | null };
+        return data.result ?? null;
+      },
+      async set(key: string, value: string, ttlSeconds: number): Promise<void> {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${restToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(['SET', key, value, 'EX', ttlSeconds]),
+        });
+        if (!res.ok) throw new Error(`Redis SET failed (${res.status})`);
+      },
+    };
+  }
+
+  if (process.env.NODE_ENV !== 'production' || process.env.OBS_SYNC_ALLOW_MEMORY === '1') {
+    console.warn('[obs-sync] Redis env vars not set; using in-memory fallback (non-persistent).');
+    return {
+      async get(key: string) {
+        return memoryStore.get(key) ?? null;
+      },
+      async set(key: string, value: string) {
+        memoryStore.set(key, value);
+      },
+    };
+  }
+
+  return null;
 }
 
-export async function GET(req: Request) {
-  const headers = getCorsHeaders();
-  const room = getRoom(req);
-  if (!room) {
-    return new Response(
-      JSON.stringify({ ok: false, error: 'Missing room parameter. Configure a long, random room ID.' }),
-      { status: 400, headers }
-    );
-  }
-  const data = memoryStore.get(room) || null;
-  return new Response(data || JSON.stringify({ empty: true }), { status: 200, headers });
+export function createObsSyncHandler(storeOverride?: ObsSyncStore) {
+  return async function handleObsSync(req: Request): Promise<Response> {
+    const headers = getCorsHeaders(req);
+
+    if (req.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers });
+    }
+
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      return new Response(JSON.stringify({ ok: false, error: 'Method not allowed' }), {
+        status: 405,
+        headers,
+      });
+    }
+
+    const room = getRoom(req);
+    if (!room) {
+      return new Response(
+        JSON.stringify({ ok: false, error: 'Missing room parameter. Configure a long, random room ID.' }),
+        { status: 400, headers }
+      );
+    }
+
+    const store = resolveStore(storeOverride);
+    if (!store) {
+      return new Response(JSON.stringify({ ok: false, error: 'storage not configured' }), {
+        status: 503,
+        headers,
+      });
+    }
+
+    const redisKey = `obs-sync:${room}`;
+
+    if (req.method === 'GET') {
+      try {
+        const data = await store.get(redisKey);
+        return new Response(data || JSON.stringify({ empty: true }), { status: 200, headers });
+      } catch (err: unknown) {
+        return new Response(
+          JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'Storage read failed' }),
+          { status: 503, headers }
+        );
+      }
+    }
+
+    // POST requires Bearer token
+    const expectedToken = process.env.OBS_SYNC_TOKEN;
+    if (!expectedToken) {
+      return new Response(
+        JSON.stringify({ ok: false, error: 'Server misconfigured: OBS_SYNC_TOKEN is not set' }),
+        { status: 503, headers }
+      );
+    }
+
+    const authHeader = req.headers.get('authorization') || '';
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!match || !constantTimeEqual(match[1], expectedToken)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), { status: 401, headers });
+    }
+
+    const contentLength = Number(req.headers.get('content-length') || 0);
+    if (contentLength > MAX_BODY_BYTES) {
+      return new Response(JSON.stringify({ ok: false, error: 'Payload too large (max 64 KB)' }), {
+        status: 413,
+        headers,
+      });
+    }
+
+    const body = await req.text();
+    if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) {
+      return new Response(JSON.stringify({ ok: false, error: 'Payload too large (max 64 KB)' }), {
+        status: 413,
+        headers,
+      });
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return new Response(JSON.stringify({ ok: false, error: 'Invalid JSON body' }), { status: 400, headers });
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return new Response(JSON.stringify({ ok: false, error: 'JSON body must be an object' }), {
+        status: 400,
+        headers,
+      });
+    }
+
+    try {
+      await store.set(redisKey, body, ROOM_TTL_SECONDS);
+      return new Response(JSON.stringify({ ok: true, room }), { status: 200, headers });
+    } catch (err: unknown) {
+      return new Response(
+        JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'Storage write failed' }),
+        { status: 503, headers }
+      );
+    }
+  };
 }
 
-export async function POST(req: Request) {
-  const headers = getCorsHeaders();
-  const room = getRoom(req);
-  if (!room) {
-    return new Response(
-      JSON.stringify({ ok: false, error: 'Missing room parameter. Configure a long, random room ID.' }),
-      { status: 400, headers }
-    );
-  }
+const defaultHandler = createObsSyncHandler();
 
-  const expectedToken = process.env.OBS_SYNC_TOKEN;
-  if (!expectedToken) {
-    return new Response(
-      JSON.stringify({ ok: false, error: 'Server misconfigured: OBS_SYNC_TOKEN is not set' }),
-      { status: 503, headers }
-    );
-  }
-
-  const authHeader = req.headers.get('authorization') || '';
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  if (!match || !constantTimeEqual(match[1], expectedToken)) {
-    return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), { status: 401, headers });
-  }
-
-  const contentLength = Number(req.headers.get('content-length') || 0);
-  if (contentLength > MAX_BODY_BYTES) {
-    return new Response(JSON.stringify({ ok: false, error: 'Payload too large (max 64 KB)' }), {
-      status: 413,
-      headers,
-    });
-  }
-
-  const body = await req.text();
-  if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) {
-    return new Response(JSON.stringify({ ok: false, error: 'Payload too large (max 64 KB)' }), {
-      status: 413,
-      headers,
-    });
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return new Response(JSON.stringify({ ok: false, error: 'Invalid JSON body' }), { status: 400, headers });
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return new Response(JSON.stringify({ ok: false, error: 'JSON body must be an object' }), {
-      status: 400,
-      headers,
-    });
-  }
-
-  memoryStore.set(room, body);
-  return new Response(JSON.stringify({ ok: true, room }), { status: 200, headers });
+export function OPTIONS(req: Request) {
+  return defaultHandler(req);
+}
+export function GET(req: Request) {
+  return defaultHandler(req);
+}
+export function POST(req: Request) {
+  return defaultHandler(req);
+}
+export function PUT(req: Request) {
+  return defaultHandler(req);
+}
+export function PATCH(req: Request) {
+  return defaultHandler(req);
+}
+export function DELETE(req: Request) {
+  return defaultHandler(req);
 }
