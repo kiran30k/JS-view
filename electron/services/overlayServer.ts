@@ -163,7 +163,6 @@ export class OverlayServer {
       height: 100%;
       display: flex;
       padding: 36px 64px;
-      transition: opacity 0.25s ease;
     }
     #card {
       width: 100%;
@@ -171,7 +170,15 @@ export class OverlayServer {
       margin: 0 auto;
       padding: 24px 36px;
       border-radius: 14px;
-      transition: all 0.25s ease;
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+      will-change: transform, opacity;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #card {
+        transition: none !important;
+        transform: none !important;
+      }
     }
     #title {
       font-size: 0.55em;
@@ -225,18 +232,60 @@ export class OverlayServer {
       }
     }
 
+    let hideTimer = null;
+    let enterRaf = null;
+    let lastSlideKey = '';
+    const reducedMedia = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function getAnimConfig(state) {
+      const a = (state && state.animations) || {};
+      const reduced = reducedMedia || Boolean(a.reduceAnimations) || a.overlayAnimationsEnabled === false || a.projectorTransition === 'none';
+      const inMs = reduced ? 0 : Math.min(800, Math.max(100, Number(a.transitionDurationMs || 350)));
+      const outMs = reduced ? 0 : 250;
+      const type = reduced ? 'none' : (a.projectorTransition || 'slide-up');
+      return { reduced, inMs, outMs, type };
+    }
+
+    function getHiddenTransform(type) {
+      if (type === 'zoom-in') return 'translate3d(0, 0, 0) scale(1.03)';
+      if (type === 'fade' || type === 'none') return 'translate3d(0, 0, 0) scale(1)';
+      return 'translate3d(0, 14px, 0) scale(1)';
+    }
+
     function render(state) {
+      const cfg = getAnimConfig(state);
       if (!state || !state.isLive || state.isClear || state.isBlack || !state.currentSlide) {
-        card.style.display = 'none';
+        if (enterRaf) { cancelAnimationFrame(enterRaf); enterRaf = null; }
+        lastSlideKey = '';
         bgLayer.style.display = 'none';
         bgScrim.style.display = 'none';
         document.body.style.background = (state && state.isBlack) ? '#000000' : 'transparent';
+        if (card.style.display !== 'none') {
+          if (cfg.outMs === 0) {
+            card.style.transition = 'none';
+            card.style.opacity = '0';
+            card.style.display = 'none';
+          } else {
+            card.style.transition = 'opacity ' + cfg.outMs + 'ms cubic-bezier(0.4, 0, 1, 1)';
+            card.style.opacity = '0';
+            if (hideTimer) clearTimeout(hideTimer);
+            hideTimer = setTimeout(() => {
+              card.style.display = 'none';
+              hideTimer = null;
+            }, cfg.outMs);
+          }
+        }
         return;
       }
 
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+      if (enterRaf) { cancelAnimationFrame(enterRaf); enterRaf = null; }
       document.body.style.background = 'transparent';
       const s = state.style || {};
       const slide = state.currentSlide;
+      const slideKey = (slide.id || '') + '::' + (slide.title || '') + '::' + (slide.body || '');
+      const isNewSlide = slideKey !== lastSlideKey || card.style.display === 'none';
+      lastSlideKey = slideKey;
       const useBg = s.obsBgMode === 'background';
       const sep = s.obsSeparateBg || {};
       const activeBg = (slide.sourceType === 'song' && sep.song) || (slide.sourceType === 'bible' && sep.bible) || (slide.sourceType === 'announcement' && sep.announcement) || s.backgroundValue;
@@ -280,6 +329,26 @@ export class OverlayServer {
         refEl.textContent = slide.reference;
       } else {
         refEl.style.display = 'none';
+      }
+
+      if (isNewSlide) {
+        if (cfg.inMs === 0) {
+          card.style.transition = 'none';
+          card.style.opacity = '1';
+          card.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        } else {
+          card.style.transition = 'none';
+          card.style.opacity = '0';
+          card.style.transform = getHiddenTransform(cfg.type);
+          enterRaf = requestAnimationFrame(() => {
+            enterRaf = requestAnimationFrame(() => {
+              card.style.transition =
+                'opacity ' + cfg.inMs + 'ms cubic-bezier(0.16, 1, 0.3, 1), transform ' + cfg.inMs + 'ms cubic-bezier(0.16, 1, 0.3, 1)';
+              card.style.opacity = '1';
+              card.style.transform = 'translate3d(0, 0, 0) scale(1)';
+            });
+          });
+        }
       }
     }
 

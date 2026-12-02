@@ -82,9 +82,14 @@ export const ObsOverlayWindow: React.FC = () => {
 
   if (!state) return null;
 
+  const effectiveState: OutputState =
+    state.animations?.overlayAnimationsEnabled === false
+      ? { ...state, animations: { ...state.animations, projectorTransition: 'none' } }
+      : state;
+
   return (
     <div className="w-screen h-screen overflow-hidden bg-transparent">
-      <SlideRenderer output={state} />
+      <SlideRenderer output={effectiveState} />
     </div>
   );
 };
