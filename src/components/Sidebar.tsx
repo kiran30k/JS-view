@@ -12,6 +12,9 @@ import {
   CalendarDays,
   Settings,
   Info,
+  Layers,
+  Cast,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type { NavSection } from '../types/jsview';
 
@@ -22,12 +25,14 @@ interface SidebarProps {
 
 interface MenuGroup {
   title: string;
+  icon: React.ReactNode;
   items: { id: NavSection; label: string; icon: React.ReactNode }[];
 }
 
 const MENU_GROUPS: MenuGroup[] = [
   {
     title: 'Presentation',
+    icon: <Layers className="w-3 h-3 text-amber-400/80" />,
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
       { id: 'bible', label: 'Bible', icon: <BookOpen className="w-4 h-4" /> },
@@ -40,6 +45,7 @@ const MENU_GROUPS: MenuGroup[] = [
   },
   {
     title: 'Outputs & Live',
+    icon: <Cast className="w-3 h-3 text-sky-400/80" />,
     items: [
       { id: 'screens', label: 'Three-Screen Mgmt', icon: <Monitor className="w-4 h-4" /> },
       { id: 'obs', label: 'OBS Settings', icon: <Radio className="w-4 h-4" /> },
@@ -48,6 +54,7 @@ const MENU_GROUPS: MenuGroup[] = [
   },
   {
     title: 'System',
+    icon: <SlidersHorizontal className="w-3 h-3 text-slate-400" />,
     items: [
       { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
       { id: 'about', label: 'About JS VIEW', icon: <Info className="w-4 h-4" /> },
@@ -86,8 +93,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
       <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-4">
         {MENU_GROUPS.map((group) => (
           <div key={group.title} className="space-y-1">
-            <div className="px-2.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-              {group.title}
+            <div className="px-2.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+              {group.icon}
+              <span>{group.title}</span>
             </div>
             <div className="space-y-0.5">
               {group.items.map((item) => {

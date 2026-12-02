@@ -178,7 +178,7 @@ export const BackgroundsPage: React.FC<BackgroundsPageProps> = ({
 
       {/* OBS Dedicated Customization Panel */}
       {isObs && (
-        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-4">
+        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-4 anim-section-in-1">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-white uppercase tracking-wider mr-2">OBS Background Mode:</span>

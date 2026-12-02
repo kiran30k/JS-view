@@ -70,7 +70,7 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
       )}
 
       {/* Synchronization Mode */}
-      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4">
+      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 anim-section-in-1">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-200 uppercase tracking-wider mb-3">
           <Link2 className="w-4 h-4 text-amber-400" /> Output Synchronization Mode
         </div>
@@ -109,11 +109,11 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
       </div>
 
       {/* Output Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 anim-section-in-2">
         {(['projector1', 'projector2'] as const).map((id) => {
           const out = outputs[id];
           return (
-            <div key={id} className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
+            <div key={id} className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3 anim-card-lift">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 font-semibold text-sm text-white">
                   <Monitor className="w-4 h-4 text-sky-400" />
@@ -186,7 +186,7 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
         })}
 
         {/* Output 3: OBS View */}
-        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
+        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3 anim-card-lift">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 font-semibold text-sm text-white">
               <Radio className="w-4 h-4 text-rose-400" />
@@ -221,9 +221,9 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
       </div>
 
       {/* Detected Displays Table */}
-      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4">
-        <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-3">
-          Connected Physical Displays ({displays.length})
+      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 anim-section-in-3">
+        <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+          <Monitor className="w-4 h-4 text-sky-400" /> Connected Physical Displays ({displays.length})
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {displays.map((d) => (

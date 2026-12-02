@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Radio, Wifi, WifiOff, RefreshCw, Eye, EyeOff, Copy, Check } from 'lucide-react';
+import { Radio, Wifi, WifiOff, RefreshCw, Eye, EyeOff, Copy, Check, Tv, Layers } from 'lucide-react';
 import type { ObsConfig, OutputState } from '../types/jsview';
 import { getDefaultObsSyncUrl, getObsSyncUrl, isWebRuntime } from '../utils/obsSyncConfig';
 
@@ -191,9 +191,9 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
         </div>
 
         {/* Browser Overlay URL & Styling */}
-        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
-          <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
-            Transparent OBS Browser Source
+        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3 anim-section-in-2 anim-card-lift">
+          <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+            <Tv className="w-4 h-4 text-amber-400" /> Transparent OBS Browser Source
           </h3>
           <div className="flex gap-2">
             <input
@@ -329,10 +329,10 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
       </div>
 
       {/* Live OBS Scenes & Sources */}
-      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
+      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3 anim-section-in-3 anim-card-lift">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
-            OBS Scenes &amp; Sources
+          <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+            <Layers className="w-4 h-4 text-sky-400" /> OBS Scenes &amp; Sources
           </h3>
           <button
             onClick={() => window.jsview.refreshObsScenes()}

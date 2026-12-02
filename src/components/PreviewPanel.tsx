@@ -61,7 +61,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
             </span>
           </div>
         </div>
-        <div className="aspect-video w-full rounded-lg overflow-hidden border border-[#232F46] bg-black">
+        <div className="jsview-preview-stage aspect-video w-full rounded-lg overflow-hidden border border-[#232F46] bg-black">
           <SlideRenderer output={out} compact />
         </div>
       </div>

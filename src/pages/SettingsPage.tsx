@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Settings, Download, Upload, Save, Keyboard, Sparkles, Play } from 'lucide-react';
+import { Settings, Download, Upload, Save, Keyboard, Sparkles, Play, Sliders, Database } from 'lucide-react';
 import type { AnimationSettings, AppSettings, OutputState, ProjectorTransitionType, SlideContent, SyncMode } from '../types/jsview';
 import { useUi } from '../components/ToastContext';
 import { SlideRenderer } from '../components/SlideRenderer';
@@ -154,8 +154,10 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* General */}
-      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-4">
-        <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">General &amp; Typography</h3>
+      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-4 anim-section-in-1">
+        <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+          <Sliders className="w-4 h-4 text-sky-400" /> General &amp; Typography
+        </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div>
             <label className="block text-[11px] text-slate-400 mb-1">Interface Language</label>
@@ -308,9 +310,11 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Backup & Restore */}
-      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
+      <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3 anim-section-in-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Database Backup &amp; Restore</h3>
+          <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+            <Database className="w-4 h-4 text-emerald-400" /> Database Backup &amp; Restore
+          </h3>
           {isWebRuntime() && (
             <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
               SQLite .zip: Desktop app only

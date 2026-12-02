@@ -156,3 +156,79 @@
 .animate-jsview-page-in {
   animation: jsview-page-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
+/* Light Mode for Operator Dashboard UI (Projector & OBS outputs remain dark/transparent) */
+html.light .jsview-studio {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html.light .jsview-studio main,
+html.light .jsview-studio .bg-\[\#0B0F17\] {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .jsview-studio header,
+html.light .jsview-studio aside,
+html.light .jsview-studio footer,
+html.light .jsview-studio .bg-\[\#0F1522\],
+html.light .jsview-studio .bg-\[\#0F1522\]\/95,
+html.light .jsview-studio .bg-\[\#0A0E17\]\/60 {
+  background-color: #ffffff !important;
+  background-image: none !important;
+}
+
+html.light .jsview-studio .bg-\[\#111827\],
+html.light .jsview-studio .bg-\[\#111827\]\/40 {
+  background-color: #ffffff !important;
+}
+
+html.light .jsview-studio .bg-\[\#161F30\],
+html.light .jsview-studio .bg-\[\#161F30\]\/90,
+html.light .jsview-studio .bg-\[\#161F30\]\/70,
+html.light .jsview-studio .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .jsview-studio .border-\[\#1E293B\],
+html.light .jsview-studio .border-\[\#1E293B\]\/90,
+html.light .jsview-studio .border-\[\#1E293B\]\/80,
+html.light .jsview-studio .border-\[\#232F46\] {
+  border-color: #cbd5e1 !important;
+}
+
+html.light .jsview-studio .text-white:not(.bg-\[\#9E3424\]):not(.bg-emerald-600):not(.bg-rose-600):not(.bg-amber-600):not([class*="from-[#9E3424]"]):not([class*="bg-emerald-600"]):not([class*="bg-rose-600"]),
+html.light .jsview-studio .text-slate-100,
+html.light .jsview-studio .text-slate-200 {
+  color: #0f172a !important;
+}
+
+html.light .jsview-studio .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.light .jsview-studio .text-slate-400,
+html.light .jsview-studio .text-slate-500 {
+  color: #475569 !important;
+}
+
+html.light .jsview-studio .text-amber-300,
+html.light .jsview-studio .text-amber-400 {
+  color: #b45309 !important;
+}
+
+html.light .jsview-studio input,
+html.light .jsview-studio select,
+html.light .jsview-studio textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Keep live projector preview stage dark in Light Mode */
+html.light .jsview-studio .jsview-preview-stage,
+html.light .jsview-studio .jsview-preview-stage .text-white,
+html.light .jsview-studio .jsview-preview-stage .text-slate-400 {
+  background-color: #000000 !important;
+  color: #f8fafc !important;
+}

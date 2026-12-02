@@ -1,5 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Menu, Monitor, X } from 'lucide-react';
+import {
+  Menu,
+  Monitor,
+  X,
+  Sun,
+  Moon,
+  LayoutDashboard,
+  BookOpen,
+  Music,
+  Presentation,
+  Film,
+  Megaphone,
+  Palette,
+  Radio,
+  CalendarDays,
+  Settings,
+  Info,
+} from 'lucide-react';
 import type { NavSection, ObsConfig, OutputId, OutputState, SlideContent, SyncMode } from './types/jsview';
 import { Sidebar } from './components/Sidebar';
 import { PreviewPanel } from './components/PreviewPanel';
@@ -43,6 +60,13 @@ export function App() {
 const MainDashboard: React.FC = () => {
   const { notify } = useUi();
   const [nav, setNav] = useState<NavSection>('dashboard');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('jsview:theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [selectedOutput, setSelectedOutput] = useState<OutputId>('projector1');
   const [outputs, setOutputs] = useState<Record<OutputId, OutputState> | null>(null);
   const [syncMode, setSyncMode] = useState<SyncMode>('independent');
@@ -58,6 +82,16 @@ const MainDashboard: React.FC = () => {
     currentScene: '',
     scenes: [],
   });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('light', theme === 'light');
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem('jsview:theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
 
   useEffect(() => {
     window.jsview.getSettings().then((s: { animations?: { reduceAnimations?: boolean } }) => {
@@ -178,34 +212,77 @@ const MainDashboard: React.FC = () => {
     setMobileMenuOpen(false);
   };
 
+  const NAV_META: Record<NavSection, { label: string; icon: React.ReactNode }> = {
+    dashboard: { label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4 text-amber-400" /> },
+    bible: { label: 'Bible', icon: <BookOpen className="w-4 h-4 text-sky-400" /> },
+    songs: { label: 'Worship Songs', icon: <Music className="w-4 h-4 text-rose-400" /> },
+    presentations: { label: 'Presentations', icon: <Presentation className="w-4 h-4 text-amber-400" /> },
+    media: { label: 'Media Library', icon: <Film className="w-4 h-4 text-teal-400" /> },
+    announcements: { label: 'Announcements', icon: <Megaphone className="w-4 h-4 text-orange-400" /> },
+    backgrounds: { label: 'Backgrounds & Themes', icon: <Palette className="w-4 h-4 text-purple-400" /> },
+    screens: { label: 'Three-Screen Mgmt', icon: <Monitor className="w-4 h-4 text-sky-400" /> },
+    obs: { label: 'OBS Settings', icon: <Radio className="w-4 h-4 text-rose-400" /> },
+    planner: { label: 'Service Planner', icon: <CalendarDays className="w-4 h-4 text-emerald-400" /> },
+    settings: { label: 'Settings', icon: <Settings className="w-4 h-4 text-slate-300" /> },
+    about: { label: 'About JS VIEW', icon: <Info className="w-4 h-4 text-amber-400" /> },
+  };
+
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#0B0F17] text-slate-100 overflow-hidden">
+    <div className="jsview-studio w-screen h-screen flex flex-col bg-[#0B0F17] text-slate-100 overflow-hidden transition-colors duration-200">
       <WelcomeBanner />
       <NetworkStatusBanner />
-      {/* Mobile / Tablet Top Header */}
-      <header className="lg:hidden h-12 shrink-0 bg-[#0F1522] border-b border-[#1E293B] px-3 flex items-center justify-between">
-        <button
-          onClick={() => setMobileMenuOpen(true)}
-          className="p-1.5 rounded-lg bg-[#161F30] text-slate-200"
-          aria-label="Open menu"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
-        <div className="flex items-center gap-2">
-          <img
-            src={`${import.meta.env.BASE_URL}assets/branding/js-view-logo.png`}
-            alt="JS VIEW"
-            className="w-7 h-7 rounded-full object-contain"
-          />
-          <span className="text-sm font-bold tracking-wide text-white">JS VIEW</span>
+      {/* Unified Top Studio Header (Desktop + Mobile) */}
+      <header className="h-11 shrink-0 bg-[#0F1522] border-b border-[#1E293B] px-3 flex items-center justify-between gap-2 transition-colors duration-200">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            onClick={() => setMobileMenuOpen(true)}
+            className="lg:hidden p-1.5 rounded-lg bg-[#161F30] text-slate-200 anim-btn-press"
+            aria-label="Open menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <div className="lg:hidden flex items-center gap-2">
+            <img
+              src={`${import.meta.env.BASE_URL}assets/branding/js-view-logo.png`}
+              alt="JS VIEW"
+              className="w-6 h-6 rounded-full object-contain"
+            />
+            <span className="text-sm font-bold tracking-wide text-white">JS VIEW</span>
+          </div>
+          <div className="hidden lg:flex items-center gap-2 text-xs font-semibold text-slate-200">
+            {NAV_META[nav].icon}
+            <span>{NAV_META[nav].label}</span>
+            <span className="text-slate-500 font-normal">• Matthew 17:8</span>
+          </div>
         </div>
-        <button
-          onClick={() => setMobilePreviewOpen(!mobilePreviewOpen)}
-          className="p-1.5 rounded-lg bg-[#161F30] text-amber-400"
-          aria-label="Toggle live previews"
-        >
-          <Monitor className="w-5 h-5" />
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            aria-label="Toggle color theme"
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="group px-2.5 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium text-slate-200 flex items-center gap-1.5 anim-btn-press transition-colors"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-400 anim-theme-icon" />
+                <span className="hidden sm:inline">Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-sky-500 anim-theme-icon" />
+                <span className="hidden sm:inline">Dark</span>
+              </>
+            )}
+          </button>
+          <button
+            onClick={() => setMobilePreviewOpen(!mobilePreviewOpen)}
+            className="lg:hidden p-1.5 rounded-lg bg-[#161F30] text-amber-400 anim-btn-press"
+            aria-label="Toggle live previews"
+          >
+            <Monitor className="w-5 h-5" />
+          </button>
+        </div>
       </header>
 
       <div className="flex-1 flex overflow-hidden relative">

@@ -99,7 +99,7 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({ selectedOu
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3">
+        <div className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-3 anim-section-in-1">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-slate-200 uppercase flex items-center gap-1.5">
               <Plus className="w-4 h-4 text-emerald-400" /> {editId ? 'Edit Announcement' : 'New Announcement'}
@@ -162,14 +162,14 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({ selectedOu
           </button>
         </div>
 
-        <div className="lg:col-span-2 space-y-3">
+        <div className="lg:col-span-2 space-y-3 anim-section-in-2">
           {items.length === 0 ? (
             <div className="bg-[#111827] border border-[#232F46] rounded-xl p-8 text-center text-xs text-slate-500">
               No announcements added yet.
             </div>
           ) : (
             items.map((a) => (
-              <div key={a.id} className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-2">
+              <div key={a.id} className="bg-[#111827] border border-[#232F46] rounded-xl p-4 space-y-2 anim-card-lift">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-bold text-white font-telugu">{a.title}</h3>

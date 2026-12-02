@@ -196,3 +196,26 @@
 .anim-overlay-exit {
   animation: anim-overlay-out var(--anim-base) var(--ease-accelerate) forwards;
 }
+
+.anim-section-in {
+  animation: anim-list-item-in var(--anim-base) var(--ease-decelerate) both;
+}
+
+.anim-section-in-1 {
+  animation: anim-list-item-in var(--anim-base) var(--ease-decelerate) 40ms both;
+}
+
+.anim-section-in-2 {
+  animation: anim-list-item-in var(--anim-base) var(--ease-decelerate) 80ms both;
+}
+
+.anim-section-in-3 {
+  animation: anim-list-item-in var(--anim-base) var(--ease-decelerate) 120ms both;
+}
+
+.anim-theme-icon {
+  transition: transform var(--anim-base) var(--ease-decelerate), opacity var(--anim-fast) var(--ease-standard);
+}
+.group:active .anim-theme-icon {
+  transform: rotate(25deg) scale(0.9);
+}
