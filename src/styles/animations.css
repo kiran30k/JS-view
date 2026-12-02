@@ -189,6 +189,31 @@
   animation: anim-sidebar-icon-pop var(--anim-base) var(--ease-decelerate) both;
 }
 
+@keyframes anim-sidebar-wave {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(120%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.anim-sidebar-wave {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(251, 191, 36, 0.25) 35%,
+    rgba(255, 255, 255, 0.42) 55%,
+    transparent 100%
+  );
+  animation: anim-sidebar-wave 520ms var(--ease-decelerate) forwards;
+}
+
 .anim-overlay-enter {
   animation: anim-overlay-in var(--anim-slow) var(--ease-decelerate) both;
 }

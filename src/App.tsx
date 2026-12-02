@@ -252,28 +252,40 @@ const MainDashboard: React.FC = () => {
           <div className="hidden lg:flex items-center gap-2 text-xs font-semibold text-slate-200">
             {NAV_META[nav].icon}
             <span>{NAV_META[nav].label}</span>
-            <span className="text-slate-500 font-normal">• Matthew 17:8</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <button
+            type="button"
+            role="switch"
+            aria-checked={theme === 'light'}
             onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            aria-label="Toggle color theme"
-            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="group px-2.5 py-1.5 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium text-slate-200 flex items-center gap-1.5 anim-btn-press transition-colors"
+            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Night Mode'}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Night Mode'}
+            className={`group relative inline-flex items-center w-[62px] h-7 rounded-full p-0.5 border transition-colors duration-300 anim-btn-press ${
+              theme === 'dark'
+                ? 'bg-[#161F30] border-[#2B3954]'
+                : 'bg-amber-100 border-amber-300'
+            }`}
           >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="w-3.5 h-3.5 text-amber-400 anim-theme-icon" />
-                <span className="hidden sm:inline">Light</span>
-              </>
-            ) : (
-              <>
-                <Moon className="w-3.5 h-3.5 text-sky-500 anim-theme-icon" />
-                <span className="hidden sm:inline">Dark</span>
-              </>
-            )}
+            <span className="w-full flex items-center justify-between px-1.5 pointer-events-none">
+              <Moon className={`w-3.5 h-3.5 transition-opacity duration-300 ${theme === 'dark' ? 'text-sky-400 opacity-100' : 'text-slate-400 opacity-50'}`} />
+              <Sun className={`w-3.5 h-3.5 transition-opacity duration-300 ${theme === 'light' ? 'text-amber-500 opacity-100' : 'text-amber-400/50 opacity-50'}`} />
+            </span>
+            <span
+              className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full shadow-md flex items-center justify-center transition-transform duration-300 ease-out ${
+                theme === 'light'
+                  ? 'translate-x-[34px] bg-white text-amber-500'
+                  : 'translate-x-0 bg-[#0B0F17] text-sky-400'
+              }`}
+            >
+              {theme === 'dark' ? (
+                <Moon className="w-3.5 h-3.5 anim-theme-icon" />
+              ) : (
+                <Sun className="w-3.5 h-3.5 anim-theme-icon" />
+              )}
+            </span>
           </button>
           <button
             onClick={() => setMobilePreviewOpen(!mobilePreviewOpen)}
