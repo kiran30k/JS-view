@@ -1,5 +1,6 @@
 import { BrowserWindow, screen } from 'electron';
 import path from 'path';
+import { pathToFileURL } from 'url';
 import { getDb } from '../db/database';
 import type {
   AnimationSettings,
@@ -270,6 +271,16 @@ export class DisplayManager {
       },
     });
 
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (event, targetUrl) => {
+      const allowedPrefix = this.isDev
+        ? 'http://127.0.0.1:5173/'
+        : pathToFileURL(path.join(__dirname, '../../dist/index.html')).toString();
+      if (!targetUrl.startsWith(allowedPrefix)) {
+        event.preventDefault();
+      }
+    });
+
     const routeHash = `#/projector/${outputId === 'projector1' ? '1' : '2'}`;
     if (this.isDev) {
       win.loadURL(`http://127.0.0.1:5173/${routeHash}`);
@@ -278,10 +289,12 @@ export class DisplayManager {
     }
 
     win.on('closed', () => {
-      delete this.projectorWindows[outputId];
-      this.outputs[outputId].isLive = false;
-      this.outputs[outputId].isFullscreen = false;
-      this.emit();
+      if (this.projectorWindows[outputId] === win) {
+        delete this.projectorWindows[outputId];
+        this.outputs[outputId].isLive = false;
+        this.outputs[outputId].isFullscreen = false;
+        this.emit();
+      }
     });
 
     win.webContents.on('did-finish-load', () => {

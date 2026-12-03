@@ -500,6 +500,11 @@ function registerIpcHandlers(): void {
     obsService.toggleSceneItem(sceneName, id, enabled)
   );
   ipcMain.handle('obs:restartOverlay', async (_e, port: number) => {
+    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535) {
+      const msg = 'Invalid OBS overlay port: must be an integer between 1024 and 65535.';
+      obsService.setOverlayError(msg);
+      throw new Error(msg);
+    }
     try {
       const activePort = await overlayServer.restart(port);
       obsService.saveConfig({ overlayPort: activePort, overlayError: undefined });

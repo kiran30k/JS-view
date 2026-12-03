@@ -124,8 +124,27 @@ export function searchBible(translation: BibleTranslation, query: string): Bible
     const chapter = parseInt(refMatch[2], 10);
     const verse = refMatch[3] ? parseInt(refMatch[3], 10) : null;
     const book = db
-      .prepare('SELECT book_number FROM bible_books WHERE translation = ? AND LOWER(name) LIKE ? LIMIT 1')
-      .get(translation, `%${bookQuery}%`) as { book_number: number } | undefined;
+      .prepare(
+        `SELECT book_number FROM bible_books
+         WHERE translation = ?
+           AND (LOWER(name) = ? OR LOWER(name) LIKE ? OR LOWER(name) LIKE ?)
+         ORDER BY
+           CASE
+             WHEN LOWER(name) = ? THEN 0
+             WHEN LOWER(name) LIKE ? THEN 1
+             ELSE 2
+           END,
+           book_number ASC
+         LIMIT 1`
+      )
+      .get(
+        translation,
+        bookQuery,
+        `${bookQuery}%`,
+        `% ${bookQuery}%`,
+        bookQuery,
+        `${bookQuery}%`
+      ) as { book_number: number } | undefined;
 
     if (book) {
       if (verse !== null) {
@@ -151,6 +170,13 @@ export function searchBible(translation: BibleTranslation, query: string): Bible
     .all(translation, `%${q}%`) as BibleVerse[];
 }
 
+function cleanVerseText(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/\u200B/g, '')
+    .replace(/>+\s*$/, '')
+    .trim();
+}
+
 export function importBibleJson(filePath: string, translation: BibleTranslation): { imported: number } {
   ensureBibleBooksSeeded();
   const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, ''));
@@ -170,18 +196,18 @@ export function importBibleJson(filePath: string, translation: BibleTranslation)
           const bookNum = item.book_number || i + 1;
           item.chapters.forEach((verses: string[], chIdx: number) => {
             verses.forEach((vText: string, vIdx: number) => {
-              ins.run(translation, bookNum, chIdx + 1, vIdx + 1, String(vText));
+              ins.run(translation, bookNum, chIdx + 1, vIdx + 1, cleanVerseText(vText));
               count++;
             });
           });
         } else if (item.text !== undefined) {
-          ins.run(translation, Number(item.book_number || item.book), Number(item.chapter), Number(item.verse), String(item.text));
+          ins.run(translation, Number(item.book_number || item.book), Number(item.chapter), Number(item.verse), cleanVerseText(item.text));
           count++;
         }
       }
     } else if (raw.verses && Array.isArray(raw.verses)) {
       for (const v of raw.verses) {
-        ins.run(translation, Number(v.book_number || v.book), Number(v.chapter), Number(v.verse), String(v.text));
+        ins.run(translation, Number(v.book_number || v.book), Number(v.chapter), Number(v.verse), cleanVerseText(v.text));
         count++;
       }
     }
@@ -231,17 +257,19 @@ export function getBibleVerificationReport(): BibleVerificationReport[] {
       .get(c.translation) as { books: number; chapters: number; verses: number };
 
     const booksImported = row?.books || 0;
+    const chaptersImported = row?.chapters || 0;
     const versesImported = row?.verses || 0;
+    const isVerified = booksImported === 66 && chaptersImported === 1189 && versesImported > 31000;
     return {
       translation: c.translation,
       translationName: c.name,
       source: c.source,
       authorizationStatus: c.auth,
       booksImported,
-      chaptersImported: row?.chapters || 0,
+      chaptersImported,
       versesImported,
       missingBooks: Math.max(0, 66 - booksImported),
-      verificationStatus: booksImported === 66 ? 'Verified' : 'Awaiting Verification',
+      verificationStatus: isVerified ? 'Verified' : 'Awaiting Verification',
     };
   });
 }

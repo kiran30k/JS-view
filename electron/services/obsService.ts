@@ -64,6 +64,12 @@ export class ObsService {
   }
 
   public saveConfig(partial: Partial<ObsConfig>): ObsConfig {
+    if (partial.port !== undefined && (!Number.isInteger(partial.port) || partial.port < 1024 || partial.port > 65535)) {
+      throw new Error('Invalid OBS WebSocket port: must be an integer between 1024 and 65535.');
+    }
+    if (partial.overlayPort !== undefined && (!Number.isInteger(partial.overlayPort) || partial.overlayPort < 1024 || partial.overlayPort > 65535)) {
+      throw new Error('Invalid OBS overlay port: must be an integer between 1024 and 65535.');
+    }
     this.config = { ...this.config, ...partial };
     const db = getDb();
     db.prepare(

@@ -431,7 +431,11 @@ export const BiblePage: React.FC<BiblePageProps> = ({ selectedOutput, activeOutp
                   <div className="text-[11px] font-bold text-amber-400">
                     {v.book_name || selectedBook?.name} {v.chapter}:{v.verse}
                   </div>
-                  <p className="text-sm text-slate-100 font-telugu mt-0.5 leading-relaxed">{v.text}</p>
+                  {v.text ? (
+                    <p className="text-sm text-slate-100 font-telugu mt-0.5 leading-relaxed">{v.text}</p>
+                  ) : (
+                    <p className="text-sm text-slate-500 italic mt-0.5 leading-relaxed">(included in previous verse)</p>
+                  )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button

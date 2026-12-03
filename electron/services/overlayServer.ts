@@ -9,6 +9,10 @@ import type { OutputState } from '../types/jsview';
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp']);
 const NON_LOCAL_PREFIX_RE = /^(?:#|linear-gradient|radial-gradient|conic-gradient|gradient|data:|https?:|blob:)/i;
 
+function isValidPort(port: unknown): port is number {
+  return typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535;
+}
+
 export class OverlayServer {
   private server: http.Server | null = null;
   private wss: WebSocketServer | null = null;
@@ -22,7 +26,11 @@ export class OverlayServer {
   }
 
   public start(port?: number): Promise<number> {
-    if (port) this.port = port;
+    const targetPort = port !== undefined ? port : this.port;
+    if (!isValidPort(targetPort)) {
+      return Promise.reject(new Error('Invalid port: must be an integer between 1024 and 65535.'));
+    }
+    this.port = targetPort;
     return new Promise((resolve, reject) => {
       if (this.server) {
         resolve(this.port);
@@ -90,17 +98,36 @@ export class OverlayServer {
 
       server.on('error', handleError);
 
-      server.listen(this.port, '127.0.0.1', () => {
-        if (settled) return;
-        settled = true;
-        resolve(this.port);
-      });
+      try {
+        server.listen(this.port, '127.0.0.1', () => {
+          if (settled) return;
+          settled = true;
+          resolve(this.port);
+        });
+      } catch (err) {
+        handleError(err);
+      }
     });
   }
 
   public async restart(newPort: number): Promise<number> {
+    if (!isValidPort(newPort)) {
+      throw new Error('Invalid port: must be an integer between 1024 and 65535.');
+    }
+    const prevPort = this.port;
     await this.stop();
-    return this.start(newPort);
+    try {
+      return await this.start(newPort);
+    } catch (err) {
+      if (isValidPort(prevPort)) {
+        try {
+          await this.start(prevPort);
+        } catch {
+          // ignore fallback error
+        }
+      }
+      throw err;
+    }
   }
 
   public stop(): Promise<void> {
