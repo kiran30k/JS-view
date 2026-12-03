@@ -2,13 +2,236 @@ import AdmZip from 'adm-zip';
 import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import type { Database as SqlJsDatabase } from 'sql.js';
 import { closeDatabase, flushDatabase, getDb, getDbPath, initDatabase, loadSqlJs } from '../db/database';
+import { logLine } from './logService';
 import type { AutoBackupEntry } from '../types/jsview';
 
 const AUTO_BACKUP_PREFIX = 'jsview-auto-';
 const AUTO_BACKUP_RE = /^jsview-auto-.*\.zip$/;
-const MAX_AUTO_BACKUPS = 7;
+const MAX_DAILY_BACKUPS = 7;
+const MAX_EXTRA_24H_BACKUPS = 2;
+
+let activeRestorePath: string | null = null;
+
+// Standard IEEE 802.3 CRC32 table for streaming ZIP generation
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32Update(crc: number, buf: Buffer): number {
+  let c = crc ^ 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c = CRC32_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function dosTimeDate(date: Date): { dosTime: number; dosDate: number } {
+  const yr = Math.max(1980, date.getFullYear());
+  const dosTime =
+    ((date.getHours() & 0x1f) << 11) |
+    ((date.getMinutes() & 0x3f) << 5) |
+    ((date.getSeconds() >> 1) & 0x1f);
+  const dosDate =
+    (((yr - 1980) & 0x7f) << 9) |
+    (((date.getMonth() + 1) & 0x0f) << 5) |
+    (date.getDate() & 0x1f);
+  return { dosTime, dosDate };
+}
+
+function writeAsync(stream: fs.WriteStream, buf: Buffer): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (stream.write(buf)) {
+      resolve();
+    } else {
+      stream.once('drain', resolve);
+      stream.once('error', reject);
+    }
+  });
+}
+
+async function writeStreamingZip(
+  destZipPath: string,
+  filePath: string,
+  entryName: string,
+  manifestJson: string
+): Promise<number> {
+  const out = fs.createWriteStream(destZipPath);
+  const outErr = new Promise<never>((_, reject) => out.once('error', reject));
+
+  try {
+    const now = new Date();
+    const { dosTime, dosDate } = dosTimeDate(now);
+    const centralRecords: Buffer[] = [];
+    let offset = 0;
+
+    // Entry 1: streamed & deflated file (using data descriptor flag bit 3 = 0x08)
+    const nameBuf1 = Buffer.from(entryName, 'utf-8');
+    const localHeader1 = Buffer.alloc(30);
+    localHeader1.writeUInt32LE(0x04034b50, 0);
+    localHeader1.writeUInt16LE(20, 4); // version needed 2.0
+    localHeader1.writeUInt16LE(0x0008, 6); // data descriptor follows compressed data
+    localHeader1.writeUInt16LE(8, 8); // deflate
+    localHeader1.writeUInt16LE(dosTime, 10);
+    localHeader1.writeUInt16LE(dosDate, 12);
+    localHeader1.writeUInt32LE(0, 14); // crc in descriptor
+    localHeader1.writeUInt32LE(0, 18); // comp size in descriptor
+    localHeader1.writeUInt32LE(0, 22); // uncomp size in descriptor
+    localHeader1.writeUInt16LE(nameBuf1.length, 26);
+    localHeader1.writeUInt16LE(0, 28);
+
+    const entry1Offset = offset;
+    await Promise.race([writeAsync(out, localHeader1), outErr]);
+    await Promise.race([writeAsync(out, nameBuf1), outErr]);
+    offset += localHeader1.length + nameBuf1.length;
+
+    let crc1 = 0;
+    let uncompSize1 = 0;
+    let compSize1 = 0;
+
+    await new Promise<void>((resolve, reject) => {
+      const readStream = fs.createReadStream(filePath, { highWaterMark: 64 * 1024 });
+      const deflate = zlib.createDeflateRaw({ level: 6 });
+
+      readStream.on('error', reject);
+      deflate.on('error', reject);
+      out.once('error', reject);
+
+      readStream.on('data', (chunk: Buffer | string) => {
+        const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+        crc1 = crc32Update(crc1, buf);
+        uncompSize1 += buf.length;
+      });
+
+      deflate.on('data', (compChunk: Buffer) => {
+        compSize1 += compChunk.length;
+        if (!out.write(compChunk)) {
+          deflate.pause();
+          out.once('drain', () => deflate.resume());
+        }
+      });
+
+      deflate.on('end', resolve);
+      readStream.pipe(deflate);
+    });
+
+    offset += compSize1;
+
+    // Data descriptor (16 bytes with signature)
+    const dd1 = Buffer.alloc(16);
+    dd1.writeUInt32LE(0x08074b50, 0);
+    dd1.writeUInt32LE(crc1 >>> 0, 4);
+    dd1.writeUInt32LE(compSize1 >>> 0, 8);
+    dd1.writeUInt32LE(uncompSize1 >>> 0, 12);
+    await Promise.race([writeAsync(out, dd1), outErr]);
+    offset += dd1.length;
+
+    const cd1 = Buffer.alloc(46 + nameBuf1.length);
+    cd1.writeUInt32LE(0x02014b50, 0);
+    cd1.writeUInt16LE(20, 4);
+    cd1.writeUInt16LE(20, 6);
+    cd1.writeUInt16LE(0x0008, 8);
+    cd1.writeUInt16LE(8, 10);
+    cd1.writeUInt16LE(dosTime, 12);
+    cd1.writeUInt16LE(dosDate, 14);
+    cd1.writeUInt32LE(crc1 >>> 0, 16);
+    cd1.writeUInt32LE(compSize1 >>> 0, 20);
+    cd1.writeUInt32LE(uncompSize1 >>> 0, 24);
+    cd1.writeUInt16LE(nameBuf1.length, 28);
+    cd1.writeUInt16LE(0, 30);
+    cd1.writeUInt16LE(0, 32);
+    cd1.writeUInt16LE(0, 34);
+    cd1.writeUInt16LE(0, 36);
+    cd1.writeUInt32LE(0, 38);
+    cd1.writeUInt32LE(entry1Offset >>> 0, 42);
+    nameBuf1.copy(cd1, 46);
+    centralRecords.push(cd1);
+
+    // Entry 2: manifest.json (stored)
+    const nameBuf2 = Buffer.from('manifest.json', 'utf-8');
+    const dataBuf2 = Buffer.from(manifestJson, 'utf-8');
+    const crc2 = crc32Update(0, dataBuf2);
+    const localHeader2 = Buffer.alloc(30);
+    localHeader2.writeUInt32LE(0x04034b50, 0);
+    localHeader2.writeUInt16LE(20, 4);
+    localHeader2.writeUInt16LE(0, 6);
+    localHeader2.writeUInt16LE(0, 8); // store
+    localHeader2.writeUInt16LE(dosTime, 10);
+    localHeader2.writeUInt16LE(dosDate, 12);
+    localHeader2.writeUInt32LE(crc2 >>> 0, 14);
+    localHeader2.writeUInt32LE(dataBuf2.length >>> 0, 18);
+    localHeader2.writeUInt32LE(dataBuf2.length >>> 0, 22);
+    localHeader2.writeUInt16LE(nameBuf2.length, 26);
+    localHeader2.writeUInt16LE(0, 28);
+
+    const entry2Offset = offset;
+    await Promise.race([writeAsync(out, localHeader2), outErr]);
+    await Promise.race([writeAsync(out, nameBuf2), outErr]);
+    await Promise.race([writeAsync(out, dataBuf2), outErr]);
+    offset += localHeader2.length + nameBuf2.length + dataBuf2.length;
+
+    const cd2 = Buffer.alloc(46 + nameBuf2.length);
+    cd2.writeUInt32LE(0x02014b50, 0);
+    cd2.writeUInt16LE(20, 4);
+    cd2.writeUInt16LE(20, 6);
+    cd2.writeUInt16LE(0, 8);
+    cd2.writeUInt16LE(0, 10);
+    cd2.writeUInt16LE(dosTime, 12);
+    cd2.writeUInt16LE(dosDate, 14);
+    cd2.writeUInt32LE(crc2 >>> 0, 16);
+    cd2.writeUInt32LE(dataBuf2.length >>> 0, 20);
+    cd2.writeUInt32LE(dataBuf2.length >>> 0, 24);
+    cd2.writeUInt16LE(nameBuf2.length, 28);
+    cd2.writeUInt16LE(0, 30);
+    cd2.writeUInt16LE(0, 32);
+    cd2.writeUInt16LE(0, 34);
+    cd2.writeUInt16LE(0, 36);
+    cd2.writeUInt32LE(0, 38);
+    cd2.writeUInt32LE(entry2Offset >>> 0, 42);
+    nameBuf2.copy(cd2, 46);
+    centralRecords.push(cd2);
+
+    // Central Directory + EOCD
+    const cdStart = offset;
+    let cdSize = 0;
+    for (const rec of centralRecords) {
+      await Promise.race([writeAsync(out, rec), outErr]);
+      cdSize += rec.length;
+    }
+
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(0, 4);
+    eocd.writeUInt16LE(0, 6);
+    eocd.writeUInt16LE(centralRecords.length, 8);
+    eocd.writeUInt16LE(centralRecords.length, 10);
+    eocd.writeUInt32LE(cdSize >>> 0, 12);
+    eocd.writeUInt32LE(cdStart >>> 0, 16);
+    eocd.writeUInt16LE(0, 20);
+    await Promise.race([writeAsync(out, eocd), outErr]);
+
+    await new Promise<void>((resolve, reject) => {
+      out.once('error', reject);
+      out.end(() => resolve());
+    });
+
+    const stat = fs.statSync(destZipPath);
+    return stat.size;
+  } catch (err) {
+    out.destroy();
+    throw err;
+  }
+}
 
 const REQUIRED_TABLES = [
   'songbooks',
@@ -35,6 +258,22 @@ export function createFullBackup(destZipPath: string): { ok: boolean; path: stri
 
   const stat = fs.statSync(destZipPath);
   return { ok: true, path: destZipPath, sizeBytes: stat.size };
+}
+
+export async function createFullBackupAsync(destZipPath: string): Promise<{ ok: boolean; path: string; sizeBytes: number }> {
+  flushDatabase();
+  const dbPath = getDbPath();
+  const manifest = JSON.stringify(
+    {
+      app: 'JS VIEW',
+      version: typeof app?.getVersion === 'function' ? app.getVersion() : '1.0.0',
+      createdAt: new Date().toISOString(),
+    },
+    null,
+    2
+  );
+  const sizeBytes = await writeStreamingZip(destZipPath, dbPath, 'jsview.sqlite', manifest);
+  return { ok: true, path: destZipPath, sizeBytes };
 }
 
 async function validateBackupBytes(data: Buffer): Promise<{ ok: boolean; error?: string }> {
@@ -105,64 +344,69 @@ function createPreRestoreBackup(dbPath: string): string | null {
 }
 
 export async function restoreFullBackup(srcZipPath: string): Promise<{ ok: boolean; error?: string }> {
-  let data: Buffer;
+  activeRestorePath = path.resolve(srcZipPath);
   try {
-    const zip = new AdmZip(srcZipPath);
-    const dbEntry = zip.getEntry('jsview.sqlite');
-    if (!dbEntry) {
-      return { ok: false, error: 'Invalid backup archive: jsview.sqlite not found.' };
-    }
-    data = dbEntry.getData();
-  } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Failed to read backup archive.' };
-  }
-
-  const validation = await validateBackupBytes(data);
-  if (!validation.ok) {
-    return validation;
-  }
-
-  flushDatabase();
-  const dbPath = getDbPath();
-  const bakPath = createPreRestoreBackup(dbPath);
-  closeDatabase();
-
-  const tmpPath = `${dbPath}.tmp`;
-  try {
-    fs.writeFileSync(tmpPath, data);
-    fs.renameSync(tmpPath, dbPath);
-    await initDatabase();
-    getDb().persist(true);
-  } catch (err: unknown) {
-    if (fs.existsSync(tmpPath)) {
-      try {
-        fs.unlinkSync(tmpPath);
-      } catch {
-        // ignore
-      }
-    }
-    if (bakPath && fs.existsSync(bakPath)) {
-      try {
-        fs.renameSync(bakPath, dbPath);
-      } catch {
-        // ignore
-      }
-    }
+    let data: Buffer;
     try {
-      await initDatabase();
-    } catch {
-      // ignore
+      const zip = new AdmZip(srcZipPath);
+      const dbEntry = zip.getEntry('jsview.sqlite');
+      if (!dbEntry) {
+        return { ok: false, error: 'Invalid backup archive: jsview.sqlite not found.' };
+      }
+      data = dbEntry.getData();
+    } catch (err: unknown) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Failed to read backup archive.' };
     }
-    return { ok: false, error: err instanceof Error ? err.message : 'Restore failed' };
-  }
 
-  if (typeof app?.relaunch === 'function' && typeof app?.exit === 'function') {
-    setTimeout(() => {
-      app.relaunch();
-      app.exit(0);
-    }, 250);
+    const validation = await validateBackupBytes(data);
+    if (!validation.ok) {
+      return validation;
+    }
+
+    flushDatabase();
+    const dbPath = getDbPath();
+    const bakPath = createPreRestoreBackup(dbPath);
+    closeDatabase();
+
+    const tmpPath = `${dbPath}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, data);
+      fs.renameSync(tmpPath, dbPath);
+      await initDatabase();
+      getDb().persist(true);
+    } catch (err: unknown) {
+      if (fs.existsSync(tmpPath)) {
+        try {
+          fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore
+        }
+      }
+      if (bakPath && fs.existsSync(bakPath)) {
+        try {
+          fs.renameSync(bakPath, dbPath);
+        } catch {
+          // ignore
+        }
+      }
+      try {
+        await initDatabase();
+      } catch {
+        // ignore
+      }
+      return { ok: false, error: err instanceof Error ? err.message : 'Restore failed' };
+    }
+
+    if (typeof app?.relaunch === 'function' && typeof app?.exit === 'function') {
+      setTimeout(() => {
+        app.relaunch();
+        app.exit(0);
+      }, 250);
+    }
+    return { ok: true };
+  } finally {
+    activeRestorePath = null;
   }
-  return { ok: true };
 }
 
 export function getAutoBackupsDir(): string {
@@ -202,13 +446,78 @@ function getSortedAutoBackupFiles(dir: string): { name: string; fullPath: string
   return entries.sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
 }
 
-export function rotateAutoBackups(dir: string, keep = MAX_AUTO_BACKUPS): void {
+function extractDayKey(name: string, mtimeMs: number): string {
+  const m = name.match(/^jsview-auto-(\d{4}-\d{2}-\d{2})-/);
+  if (m) return m[1];
+  return new Date(mtimeMs).toISOString().slice(0, 10);
+}
+
+async function isValidBackupArchive(zipPath: string): Promise<boolean> {
+  try {
+    const zip = new AdmZip(zipPath);
+    const entry = zip.getEntry('jsview.sqlite');
+    if (!entry) return false;
+    const validation = await validateBackupBytes(entry.getData());
+    return validation.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function rotateAutoBackups(
+  dir: string,
+  options?: {
+    maxDaily?: number;
+    maxExtra24h?: number;
+    nowMs?: number;
+    protectedPath?: string | null;
+  }
+): Promise<void> {
+  const maxDaily = options?.maxDaily ?? MAX_DAILY_BACKUPS;
+  const maxExtra24h = options?.maxExtra24h ?? MAX_EXTRA_24H_BACKUPS;
+  const nowMs = options?.nowMs ?? Date.now();
+  const cutoff24h = nowMs - 24 * 60 * 60 * 1000;
+  const protectedResolved =
+    activeRestorePath || (options?.protectedPath ? path.resolve(options.protectedPath) : null);
+
   const files = getSortedAutoBackupFiles(dir);
-  for (const oldFile of files.slice(keep)) {
+  const keptDays = new Set<string>();
+  let extra24hCount = 0;
+  const keepSet = new Set<string>();
+
+  for (const f of files) {
+    const resolved = path.resolve(f.fullPath);
+    if (protectedResolved && resolved === protectedResolved) {
+      keepSet.add(resolved);
+      continue;
+    }
+
+    const valid = await isValidBackupArchive(f.fullPath);
+    if (!valid) {
+      // Corrupt or half-written files are never counted as kept backups
+      continue;
+    }
+
+    const dayKey = extractDayKey(f.name, f.mtimeMs);
+    if (!keptDays.has(dayKey)) {
+      if (keptDays.size < maxDaily) {
+        keptDays.add(dayKey);
+        keepSet.add(resolved);
+      }
+    } else if (f.mtimeMs >= cutoff24h && extra24hCount < maxExtra24h) {
+      extra24hCount += 1;
+      keepSet.add(resolved);
+    }
+  }
+
+  for (const f of files) {
+    const resolved = path.resolve(f.fullPath);
+    if (keepSet.has(resolved)) continue;
+    if (protectedResolved && resolved === protectedResolved) continue;
     try {
-      // Only delete files inside the backups dir matching AUTO_BACKUP_RE
-      if (path.dirname(oldFile.fullPath) === dir && AUTO_BACKUP_RE.test(oldFile.name)) {
-        fs.unlinkSync(oldFile.fullPath);
+      // Never delete anything outside the backups folder
+      if (path.dirname(resolved) === path.resolve(dir) && AUTO_BACKUP_RE.test(f.name)) {
+        fs.unlinkSync(f.fullPath);
       }
     } catch {
       // ignore cleanup error
@@ -216,7 +525,7 @@ export function rotateAutoBackups(dir: string, keep = MAX_AUTO_BACKUPS): void {
   }
 }
 
-export function createAutoBackupNow(): { ok: boolean; path?: string; error?: string } {
+export async function createAutoBackupNow(): Promise<{ ok: boolean; path?: string; error?: string }> {
   let tmpPath: string | null = null;
   try {
     const dir = getAutoBackupsDir();
@@ -226,10 +535,10 @@ export function createAutoBackupNow(): { ok: boolean; path?: string; error?: str
     const destPath = path.join(dir, filename);
     tmpPath = `${destPath}.tmp`;
 
-    createFullBackup(tmpPath);
+    await createFullBackupAsync(tmpPath);
     fs.renameSync(tmpPath, destPath);
     tmpPath = null;
-    rotateAutoBackups(dir, MAX_AUTO_BACKUPS);
+    await rotateAutoBackups(dir);
     return { ok: true, path: destPath };
   } catch (err: unknown) {
     if (tmpPath && fs.existsSync(tmpPath)) {
@@ -239,26 +548,37 @@ export function createAutoBackupNow(): { ok: boolean; path?: string; error?: str
         // ignore
       }
     }
-    return { ok: false, error: err instanceof Error ? err.message : 'Auto backup failed' };
+    const msg = err instanceof Error ? err.message : 'Auto backup failed';
+    logLine('ERROR', 'backup', `Automatic backup failed: ${msg}`, err);
+    return { ok: false, error: msg };
   }
 }
 
-export function runAutoBackupIfDue(): { ok: boolean; skipped?: boolean; path?: string; error?: string } {
-  if (!isAutoBackupEnabled()) return { ok: true, skipped: true };
+export async function runAutoBackupIfDue(options?: {
+  isLive?: () => boolean;
+}): Promise<{ ok: boolean; skipped?: boolean; reason?: string; path?: string; error?: string }> {
+  if (!isAutoBackupEnabled()) return { ok: true, skipped: true, reason: 'disabled' };
+  if (options?.isLive?.()) {
+    return { ok: true, skipped: true, reason: 'live-output-active' };
+  }
   try {
     const dir = getAutoBackupsDir();
     const todayPrefix = `${AUTO_BACKUP_PREFIX}${new Date().toISOString().slice(0, 10)}-`;
     const existing = getSortedAutoBackupFiles(dir);
-    if (existing.some((f) => f.name.startsWith(todayPrefix))) {
-      return { ok: true, skipped: true };
+    for (const f of existing) {
+      if (f.name.startsWith(todayPrefix) && (await isValidBackupArchive(f.fullPath))) {
+        return { ok: true, skipped: true, reason: 'already-backed-up-today' };
+      }
     }
-    return createAutoBackupNow();
+    return await createAutoBackupNow();
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Daily auto backup check failed' };
+    const msg = err instanceof Error ? err.message : 'Daily auto backup check failed';
+    logLine('ERROR', 'backup', `Scheduled auto backup check failed: ${msg}`, err);
+    return { ok: false, error: msg };
   }
 }
 
-export function runAutoBackupOnQuit(): { ok: boolean; skipped?: boolean; path?: string; error?: string } {
+export async function runAutoBackupOnQuit(): Promise<{ ok: boolean; skipped?: boolean; path?: string; error?: string }> {
   if (!isAutoBackupEnabled()) return { ok: true, skipped: true };
   return createAutoBackupNow();
 }

@@ -226,6 +226,10 @@ export class OverlayServer {
     return this.port;
   }
 
+  public getClientCount(): number {
+    return this.wss ? this.wss.clients.size : 0;
+  }
+
   private getOverlayHtml(): string {
     return `<!doctype html>
 <html lang="en">

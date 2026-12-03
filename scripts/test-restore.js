@@ -31,11 +31,16 @@ Module._load = function (request, parent, isMain) {
 const { initDatabase, getDb, closeDatabase, loadSqlJs } = require('../dist-electron/db/database');
 const {
   createFullBackup,
+  createFullBackupAsync,
   restoreFullBackup,
   getAutoBackupsDir,
   createAutoBackupNow,
+  rotateAutoBackups,
+  runAutoBackupIfDue,
   listAutoBackups,
 } = require('../dist-electron/services/backupService');
+const { getLogFilePath } = require('../dist-electron/services/logService');
+const { monitorEventLoopDelay } = require('perf_hooks');
 
 (async () => {
   try {
@@ -128,30 +133,74 @@ const {
     assert.strictEqual(relaunchCalls, 1, 'Expected app.relaunch() to be called');
     assert.deepStrictEqual(exitCalls, [0], 'Expected app.exit(0) to be called');
 
-    // (4) Automatic backups: rotation keeps 7, corrupt/half-written excluded, restore works, write failure does not crash
+    // (4) Automatic backups: calendar-day + 24h short-term rotation, 10 simulated days -> 7 days, corrupt excluded, protected preserved
     const backupsDir = getAutoBackupsDir();
     const sentinelFile = path.join(backupsDir, 'keep-me-unrelated.txt');
     fs.writeFileSync(sentinelFile, 'do not delete', 'utf-8');
 
-    for (let i = 0; i < 10; i++) {
-      const autoRes = createAutoBackupNow();
+    // (4a) 5 backups on the same day (within 24h) -> keeps 1 newest for the day + 2 short-term = 3 files
+    for (let i = 0; i < 5; i++) {
+      const autoRes = await createAutoBackupNow();
       assert.strictEqual(autoRes.ok, true, `Auto backup ${i} failed: ${autoRes.error}`);
       await new Promise((r) => setTimeout(r, 15));
     }
 
-    const autoZipFiles = fs.readdirSync(backupsDir).filter((f) => f.startsWith('jsview-auto-') && f.endsWith('.zip'));
-    assert.strictEqual(autoZipFiles.length, 7, `Expected 7 rotated auto-backups, got ${autoZipFiles.length}`);
+    const sameDayZips = fs.readdirSync(backupsDir).filter((f) => f.startsWith('jsview-auto-') && f.endsWith('.zip'));
+    assert.strictEqual(
+      sameDayZips.length,
+      3,
+      `Expected 3 backups on same day (1 daily + 2 short-term), got ${sameDayZips.length}`
+    );
     assert.ok(fs.existsSync(sentinelFile), 'Unrelated file in backups dir must not be deleted');
 
     // Drop a corrupt zip and a .tmp half-written file into backupsDir
-    fs.writeFileSync(path.join(backupsDir, 'jsview-auto-2026-01-01-1.zip'), Buffer.from('corrupt-zip', 'utf-8'));
+    const corruptZipPath = path.join(backupsDir, 'jsview-auto-2026-12-03-9999999999999.zip');
+    fs.writeFileSync(corruptZipPath, Buffer.from('corrupt-zip', 'utf-8'));
     fs.writeFileSync(path.join(backupsDir, 'jsview-auto-2026-01-01-2.zip.tmp'), Buffer.from('half-written', 'utf-8'));
 
     const listed = await listAutoBackups();
-    assert.strictEqual(listed.length, 7, `Expected 7 valid auto-backups listed, got ${listed.length}`);
-    assert.ok(listed.every((b) => !b.name.includes('2026-01-01')), 'Corrupt/half-written backup must not be listed');
+    assert.strictEqual(listed.length, 3, `Expected 3 valid auto-backups listed, got ${listed.length}`);
+    assert.ok(listed.every((b) => b.name !== path.basename(corruptZipPath)), 'Corrupt backup must not be listed');
 
-    // Restore from newest automatic backup with matching row counts
+    // (4b) 10 simulated days + 1 corrupt file -> keeps exactly 7 valid days
+    const simDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsview-sim-days-'));
+    try {
+      const baseBackup = listed[0].path;
+      const nowMs = Date.UTC(2026, 11, 15, 12, 0, 0);
+      for (let d = 0; d < 10; d++) {
+        const dayDate = new Date(nowMs - d * 24 * 60 * 60 * 1000);
+        const dayStr = dayDate.toISOString().slice(0, 10);
+        const dest = path.join(simDir, `jsview-auto-${dayStr}-${dayDate.getTime()}.zip`);
+        fs.copyFileSync(baseBackup, dest);
+        fs.utimesSync(dest, dayDate, dayDate);
+      }
+      // Add a corrupt file with newest timestamp — must NOT count as a kept day
+      const simCorrupt = path.join(simDir, `jsview-auto-2026-12-15-${nowMs + 5000}.zip`);
+      fs.writeFileSync(simCorrupt, Buffer.from('not-a-zip'));
+      // Add a protected file from day 10 — must NOT be deleted when protectedPath is set
+      const oldestDay = new Date(nowMs - 9 * 24 * 60 * 60 * 1000);
+      const oldestDest = path.join(simDir, `jsview-auto-${oldestDay.toISOString().slice(0, 10)}-${oldestDay.getTime()}.zip`);
+      await rotateAutoBackups(simDir, { nowMs, protectedPath: oldestDest });
+      const remaining = fs.readdirSync(simDir).filter((f) => f.endsWith('.zip'));
+      assert.ok(!fs.existsSync(simCorrupt), 'Corrupt zip should be deleted and not counted');
+      assert.ok(fs.existsSync(oldestDest), 'Protected backup being restored must not be deleted');
+      assert.strictEqual(remaining.length, 8, `Expected 7 newest days + 1 protected = 8, got ${remaining.length}`);
+
+      // Without protectedPath, 10 days -> exactly 7 days
+      await rotateAutoBackups(simDir, { nowMs });
+      const remaining7 = fs.readdirSync(simDir).filter((f) => f.endsWith('.zip'));
+      assert.strictEqual(remaining7.length, 7, `Expected exactly 7 kept days, got ${remaining7.length}`);
+    } finally {
+      fs.rmSync(simDir, { recursive: true, force: true });
+    }
+
+    // (4c) Scheduled backup skipped when live output is active
+    const liveSkipRes = await runAutoBackupIfDue({ isLive: () => true });
+    assert.strictEqual(liveSkipRes.ok, true);
+    assert.strictEqual(liveSkipRes.skipped, true);
+    assert.strictEqual(liveSkipRes.reason, 'live-output-active');
+
+    // (4d) Restore from newest automatic backup with matching row counts
     getDb().prepare('INSERT INTO app_settings (key, value) VALUES (?, ?)').run('after_auto', 'temp');
     const preRestoreCounts = {
       songbooks: getDb().prepare('SELECT COUNT(*) as c FROM songbooks').get().c,
@@ -163,12 +212,37 @@ const {
     assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM songbooks').get().c, preRestoreCounts.songbooks);
     assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM songs').get().c, preRestoreCounts.songs);
 
-    // Simulate write failure (backups path is an existing file instead of directory) -> must not throw
+    // (4e) Measure main-process event-loop delay on ~19 MB database backup
+    const bigDbRow = 'X'.repeat(1024 * 64);
+    const insBig = getDb().prepare('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)');
+    for (let i = 0; i < 300; i++) {
+      insBig.run(`big_pad_${i}`, bigDbRow);
+    }
+    getDb().persist(true);
+    const dbSizeBytes = fs.statSync(path.join(tmpDir, 'data', 'jsview.sqlite')).size;
+    const elMonitor = monitorEventLoopDelay({ resolution: 10 });
+    elMonitor.enable();
+    const bigZipPath = path.join(tmpDir, 'big-async-backup.zip');
+    const bigRes = await createFullBackupAsync(bigZipPath);
+    elMonitor.disable();
+    const maxDelayMs = +(elMonitor.max / 1e6).toFixed(2);
+    const p99DelayMs = +(elMonitor.percentile(99) / 1e6).toFixed(2);
+    assert.strictEqual(bigRes.ok, true);
+    console.log('ASYNC_BACKUP_19MB_METRIC:', {
+      dbSizeMB: +(dbSizeBytes / (1024 * 1024)).toFixed(2),
+      zipSizeMB: +(bigRes.sizeBytes / (1024 * 1024)).toFixed(2),
+      p99EventLoopDelayMs: p99DelayMs,
+      maxEventLoopDelayMs: maxDelayMs,
+    });
+
+    // (4f) Simulate write failure (backups path is an existing file instead of directory) -> logged, no crash
     fs.rmSync(backupsDir, { recursive: true, force: true });
     fs.writeFileSync(backupsDir, 'blocking-file', 'utf-8');
-    const failRes = createAutoBackupNow();
+    const failRes = await createAutoBackupNow();
     assert.strictEqual(failRes.ok, false, 'Expected write failure to return ok:false without throwing');
     assert.ok(failRes.error);
+    const logContent = fs.readFileSync(getLogFilePath(), 'utf-8');
+    assert.ok(logContent.includes('Automatic backup failed'), 'Backup failure should be logged to jsview.log');
 
     console.log('Backup restore & auto-backup tests PASSED');
     closeDatabase();

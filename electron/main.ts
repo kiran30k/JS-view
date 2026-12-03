@@ -19,7 +19,7 @@ import {
   seedBuiltinBiblesIfEmpty,
 } from './services/bibleService';
 import {
-  createFullBackup,
+  createFullBackupAsync,
   getAutoBackupsDir,
   listAutoBackups,
   restoreFullBackup,
@@ -560,8 +560,14 @@ function registerIpcHandlers(): void {
         | { value: string }
         | undefined;
       if (!row?.value) return null;
-      return JSON.parse(row.value);
-    } catch {
+      const parsed = JSON.parse(row.value);
+      if (!parsed || typeof parsed !== 'object' || !parsed.outputs || typeof parsed.outputs !== 'object') {
+        logLine('WARN', 'session', 'Ignoring invalid last_session shape in app_settings');
+        return null;
+      }
+      return parsed;
+    } catch (err) {
+      logLine('WARN', 'session', 'Ignoring corrupt last_session JSON in app_settings', err);
       return null;
     }
   });
@@ -603,7 +609,7 @@ function registerIpcHandlers(): void {
       .all();
     return { songs: favSongs, verses: favVerses };
   });
-  ipcMain.handle('backup:export', (_e, destPath: string) => createFullBackup(destPath));
+  ipcMain.handle('backup:export', (_e, destPath: string) => createFullBackupAsync(destPath));
   ipcMain.handle('backup:restore', (_e, srcPath: string) => restoreFullBackup(srcPath));
   ipcMain.handle('backup:listAuto', () => listAutoBackups());
   ipcMain.handle('backup:openFolder', () => shell.openPath(getAutoBackupsDir()));
@@ -670,16 +676,29 @@ if (!gotTheLock) {
     await initDatabase();
     ensureBibleBooksSeeded();
     seedBuiltinBiblesIfEmpty();
-    runAutoBackupIfDue();
-    setInterval(() => {
-      runAutoBackupIfDue();
-    }, 6 * 60 * 60 * 1000).unref();
 
     const preloadPath = path.join(__dirname, 'preload.js');
     displayManager = new DisplayManager(preloadPath, isDev);
     obsService = new ObsService();
     const overlayPort = obsService.getConfig().overlayPort;
     overlayServer = new OverlayServer(overlayPort);
+
+    const isOutputLiveForBackup = (): boolean => {
+      const st = displayManager.getState().outputs;
+      return st.projector1.isLive || st.projector2.isLive || overlayServer.getClientCount() > 0;
+    };
+
+    const scheduleBackupCheck = () => {
+      runAutoBackupIfDue({ isLive: isOutputLiveForBackup })
+        .then((res) => {
+          if (res.skipped && res.reason === 'live-output-active') {
+            setTimeout(scheduleBackupCheck, 5 * 60 * 1000).unref();
+          }
+        })
+        .catch(() => {});
+    };
+    scheduleBackupCheck();
+    setInterval(scheduleBackupCheck, 6 * 60 * 60 * 1000).unref();
     try {
       await overlayServer.start(overlayPort);
       obsService.setOverlayError(undefined);
@@ -727,11 +746,26 @@ if (!gotTheLock) {
   });
 }
 
-app.on('before-quit', () => {
-  try {
-    runAutoBackupOnQuit();
-  } catch {
-    // never crash on quit backup failure
+let quitBackupDone = false;
+let quitBackupInProgress = false;
+
+app.on('before-quit', (e) => {
+  if (!quitBackupDone) {
+    e.preventDefault();
+    if (quitBackupInProgress) return;
+    quitBackupInProgress = true;
+    Promise.resolve()
+      .then(() => runAutoBackupOnQuit())
+      .catch(() => {
+        // never crash on quit backup failure
+      })
+      .finally(() => {
+        flushDatabase();
+        quitBackupDone = true;
+        quitBackupInProgress = false;
+        app.quit();
+      });
+    return;
   }
   flushDatabase();
 });
