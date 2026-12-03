@@ -88,6 +88,16 @@ When running the web build on Vercel, `/api/obs-sync` requires:
 
 ### Backup & Restore
 - Go to **Settings → Database Backup & Restore** to export or restore a full `.zip` archive of `jsview.sqlite`.
+- **Automatic Backups (Desktop):** Enabled by default; creates daily and on-quit `.zip` snapshots under `<userData>/backups/` and rotates to keep the newest 7 valid backups. Use **Open Backups Folder** or click **Restore** next to any listed backup.
+
+### Logging & Diagnostics (Desktop)
+- Rotating application logs are stored under `<userData>/logs/jsview.log` (1 MB max per file, 3 rotated backups) with automatic redaction of tokens, passwords, and OBS room IDs.
+- Click **Settings → Export Diagnostics** to save a `.zip` containing redacted logs and system/display metadata (never includes `jsview.sqlite` or songs).
+
+### Display Resilience & Session Recovery
+- **Monitor Change Resilience:** Disconnecting an assigned projector monitor safely moves the live window to the primary display with an in-app notice, and automatically restores it when the monitor reconnects. Use **Three-Screen Management → Identify Displays** and **Send Test Pattern** to verify screen assignments before a service.
+- **Offline Bundled Fonts:** `Inter` and `Noto Sans Telugu` (SIL Open Font License 1.1) are bundled locally under `public/assets/fonts/` so the desktop app and OBS overlay require zero external font requests.
+- **Session Recovery:** Active slides and queues are saved with debouncing; on restart, JS VIEW offers a non-intrusive **Restore Last Session** banner without auto-projecting onto projectors.
 
 ### Animations & Transitions
 - Go to **Settings → Animations (యానిమేషన్లు)** to configure:
