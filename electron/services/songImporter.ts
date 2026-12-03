@@ -26,6 +26,28 @@ export interface ImportSummary {
   errors: string[];
 }
 
+const SECTION_PATTERNS: Array<{
+  type: SongStanza['stanza_type'];
+  label: string;
+  regex: RegExp;
+}> = [
+  {
+    type: 'chorus',
+    label: 'Chorus (పల్లవి)',
+    regex: /^(?:chorus|పల్లవి|pallavi|refrain)(?:\s*\d+)?(?:\s*\([^)]*\))?(?:\s*[:\-\u2013]\s*(.*)|\s*)$/i,
+  },
+  {
+    type: 'bridge',
+    label: 'Bridge',
+    regex: /^(?:bridge|బ్రిడ్జ్)(?:\s*\d+)?(?:\s*\([^)]*\))?(?:\s*[:\-\u2013]\s*(.*)|\s*)$/i,
+  },
+  {
+    type: 'ending',
+    label: 'Ending',
+    regex: /^(?:ending|outro|ముగింపు)(?:\s*\d+)?(?:\s*\([^)]*\))?(?:\s*[:\-\u2013]\s*(.*)|\s*)$/i,
+  },
+];
+
 export function parseLyricsIntoStanzas(rawLyrics: string, needsOcrReview = false): SongStanza[] {
   const normalized = rawLyrics.replace(/\r\n/g, '\n').trim();
   if (!normalized) return [];
@@ -41,18 +63,20 @@ export function parseLyricsIntoStanzas(rawLyrics: string, needsOcrReview = false
     let label = `Stanza ${stanzaNum}`;
     let body = block.trim();
 
-    if (/^(chorus|పల్లవి|pallavi|refrain)[:\s-]*/i.test(firstLine)) {
-      stanzaType = 'chorus';
-      label = 'Chorus (పల్లవి)';
-      body = lines.slice(1).join('\n').trim() || firstLine.replace(/^(chorus|పల్లవి|pallavi|refrain)[:\s-]*/i, '').trim();
-    } else if (/^(bridge|బ్రిడ్జ్)[:\s-]*/i.test(firstLine)) {
-      stanzaType = 'bridge';
-      label = 'Bridge';
-      body = lines.slice(1).join('\n').trim() || firstLine;
-    } else if (/^(ending|outro|ముగింపు)[:\s-]*/i.test(firstLine)) {
-      stanzaType = 'ending';
-      label = 'Ending';
-      body = lines.slice(1).join('\n').trim() || firstLine;
+    let matchedSection: { type: SongStanza['stanza_type']; label: string; trailing: string } | null = null;
+    for (const sec of SECTION_PATTERNS) {
+      const m = firstLine.match(sec.regex);
+      if (m) {
+        matchedSection = { type: sec.type, label: sec.label, trailing: (m[1] || '').trim() };
+        break;
+      }
+    }
+
+    if (matchedSection) {
+      stanzaType = matchedSection.type;
+      label = matchedSection.label;
+      const rest = lines.slice(1).join('\n').trim();
+      body = [matchedSection.trailing, rest].filter(Boolean).join('\n').trim() || firstLine;
     } else {
       const numMatch = firstLine.match(/^(\d+)[.)\s]+(.*)$/);
       if (numMatch) {

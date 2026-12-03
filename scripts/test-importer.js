@@ -55,6 +55,52 @@ Consider all the worlds`;
     assert.strictEqual(stanzas12[0].stanza_type, 'stanza');
     assert.strictEqual(stanzas12[1].stanza_type, 'stanza');
     assert.strictEqual(stanzas12[2].stanza_type, 'chorus');
+    assert.strictEqual(stanzas12[2].lyrics, 'Praise the Lord\nPraise Him always');
+
+    // 1b. Section header boundary & trailing-text preservation tests
+    const headerCases = [
+      {
+        input: 'Chorus of angels sing His praise\nAll the heavens join',
+        type: 'stanza',
+        expectedLyrics: 'Chorus of angels sing His praise\nAll the heavens join',
+      },
+      {
+        input: 'Bridge over troubled water\nI will lay me down',
+        type: 'stanza',
+        expectedLyrics: 'Bridge over troubled water\nI will lay me down',
+      },
+      {
+        input: 'Refrain from sin\nHe leads home',
+        type: 'stanza',
+        expectedLyrics: 'Refrain from sin\nHe leads home',
+      },
+      {
+        input: 'Chorus:\nHallelujah',
+        type: 'chorus',
+        expectedLyrics: 'Hallelujah',
+      },
+      {
+        input: 'Chorus: Praise the Lord\nPraise Him always',
+        type: 'chorus',
+        expectedLyrics: 'Praise the Lord\nPraise Him always',
+      },
+      {
+        input: 'పల్లవి: దేవుని స్తుతించుడి\nహల్లెలూయా',
+        type: 'chorus',
+        expectedLyrics: 'దేవుని స్తుతించుడి\nహల్లెలూయా',
+      },
+      {
+        input: 'Chorus 2:\nSing His praise forever',
+        type: 'chorus',
+        expectedLyrics: 'Sing His praise forever',
+      },
+    ];
+    for (const tc of headerCases) {
+      const res = parseLyricsIntoStanzas(tc.input);
+      assert.strictEqual(res.length, 1, `Expected 1 stanza for "${tc.input}"`);
+      assert.strictEqual(res[0].stanza_type, tc.type, `Wrong stanza_type for "${tc.input}"`);
+      assert.strictEqual(res[0].lyrics, tc.expectedLyrics, `Lost or altered lyrics for "${tc.input}"`);
+    }
 
     const stanzas13 = parseLyricsIntoStanzas(parsed[1].lyrics);
     assert.strictEqual(stanzas13.length, 1, `Expected 1 stanza for song 13, got ${stanzas13.length}`);
