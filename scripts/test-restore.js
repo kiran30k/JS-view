@@ -38,6 +38,11 @@ const { createFullBackup, restoreFullBackup } = require('../dist-electron/servic
 
     // Insert marker data and create a valid backup
     db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?)').run('restore_marker', 'original_v1');
+    const expectedCounts = {
+      songbooks: db.prepare('SELECT COUNT(*) as c FROM songbooks').get().c,
+      songs: db.prepare('SELECT COUNT(*) as c FROM songs').get().c,
+      app_settings: db.prepare('SELECT COUNT(*) as c FROM app_settings').get().c,
+    };
     const backupZipPath = path.join(tmpDir, 'valid-backup.zip');
     const created = createFullBackup(backupZipPath);
     assert.strictEqual(created.ok, true);
@@ -98,11 +103,14 @@ const { createFullBackup, restoreFullBackup } = require('../dist-electron/servic
       'Live DB must be unchanged after incomplete DB restore attempt'
     );
 
-    // (1) Valid backup restores correctly
+    // (1) Valid backup restores correctly with matching row counts
     const validRes = await restoreFullBackup(backupZipPath);
     assert.strictEqual(validRes.ok, true, `Valid restore failed: ${validRes.error}`);
     const restoredRow = getDb().prepare('SELECT value FROM app_settings WHERE key = ?').get('restore_marker');
     assert.strictEqual(restoredRow.value, 'original_v1', 'Restored DB should contain original marker');
+    assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM songbooks').get().c, expectedCounts.songbooks);
+    assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM songs').get().c, expectedCounts.songs);
+    assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM app_settings').get().c, expectedCounts.app_settings);
 
     // Verify .bak file was created in data folder
     const dataFiles = fs.readdirSync(path.join(tmpDir, 'data'));
