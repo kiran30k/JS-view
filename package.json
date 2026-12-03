@@ -14,7 +14,7 @@
     "package:win": "npm run build && electron-builder --win --x64",
     "rebuild": "echo No native rebuild needed",
     "test:smoke": "node scripts/smoke-test.js",
-    "test": "node scripts/test-importer.js && node scripts/test-restore.js && node scripts/test-overlay.js && node scripts/test-obs.js && node scripts/test-bible-and-port.js && node scripts/test-ocr.js && node scripts/test-media-protocol.js"
+    "test": "node scripts/test-importer.js && node scripts/test-restore.js && node scripts/test-overlay.js && node scripts/test-obs.js && node scripts/test-bible-and-port.js && node scripts/test-ocr.js && node scripts/test-media-protocol.js && node scripts/test-animations.js"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.12",

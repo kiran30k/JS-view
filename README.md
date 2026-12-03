@@ -96,3 +96,9 @@ When running the web build on Vercel, `/api/obs-sync` requires:
   - **Transition Duration**: `100–800 ms` (applies to Projector 1, Projector 2, and the in-app preview across all sync modes; Black/Clear fades over `200 ms`, and `Esc` cuts immediately).
   - **OBS Overlay Animations**: enables or disables the slide/fade enter (`350 ms`) and fade exit (`250 ms`) transitions on the transparent OBS Browser Source overlay.
   - **Live Preview**: test the configured transition on English and Telugu sample slides before saving.
+
+### Songbook Import & OCR Language
+- In **Songs → Import & OCR** (Desktop app for PDF/OCR), choose **OCR Language**:
+  - `English + Telugu` (default) for mixed-language songbooks.
+  - `Telugu only` for pure Telugu songbook scans (higher accuracy on Telugu conjuncts).
+- OCR-imported songs are flagged as `Awaiting OCR Review` and must be proofread before saving or projecting.
