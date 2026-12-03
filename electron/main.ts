@@ -126,6 +126,11 @@ function registerIpcHandlers(): void {
   // Outputs & Display Management
   ipcMain.handle('outputs:getState', () => displayManager.getState());
   ipcMain.handle('outputs:getDisplays', () => displayManager.getPhysicalDisplays());
+  ipcMain.handle('outputs:identifyDisplays', () => displayManager.identifyDisplays());
+  ipcMain.handle('outputs:sendTestPattern', (_e, outId: 'projector1' | 'projector2') =>
+    displayManager.sendTestPattern(outId)
+  );
+  ipcMain.handle('outputs:getDisplayNotice', () => displayManager.getLastTopologyNotice());
   ipcMain.handle('outputs:assignMonitor', (_e, outId: 'projector1' | 'projector2', monId: string | null) => {
     displayManager.assignMonitor(outId, monId);
     return displayManager.getState();
@@ -665,6 +670,12 @@ if (!gotTheLock) {
       overlayServer.broadcast(outputs.obs);
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('outputs:state-changed', { outputs, syncMode });
+      }
+    });
+
+    displayManager.subscribeNotice((notice) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('display:topology-notice', notice);
       }
     });
 

@@ -5,6 +5,14 @@ const api = {
   // Outputs & Displays
   getOutputState: () => ipcRenderer.invoke('outputs:getState'),
   getDisplays: () => ipcRenderer.invoke('outputs:getDisplays'),
+  identifyDisplays: () => ipcRenderer.invoke('outputs:identifyDisplays'),
+  sendTestPattern: (outputId: 'projector1' | 'projector2') => ipcRenderer.invoke('outputs:sendTestPattern', outputId),
+  getDisplayNotice: () => ipcRenderer.invoke('outputs:getDisplayNotice'),
+  onDisplayNotice: (cb: (notice: string | null) => void) => {
+    const handler = (_: unknown, notice: string | null) => cb(notice);
+    ipcRenderer.on('display:topology-notice', handler);
+    return () => ipcRenderer.removeListener('display:topology-notice', handler);
+  },
   assignMonitor: (outputId: 'projector1' | 'projector2', monitorId: string | null) =>
     ipcRenderer.invoke('outputs:assignMonitor', outputId, monitorId),
   openProjector: (outputId: 'projector1' | 'projector2') => ipcRenderer.invoke('outputs:openProjector', outputId),

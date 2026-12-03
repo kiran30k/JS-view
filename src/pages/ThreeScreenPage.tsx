@@ -27,6 +27,16 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
 
   useEffect(() => {
     loadDisplays();
+    window.jsview.getDisplayNotice?.().then((n) => {
+      if (n) setWarning(n);
+    });
+    const unsub = window.jsview.onDisplayNotice?.((n) => {
+      setWarning(n);
+      loadDisplays();
+    });
+    return () => {
+      unsub?.();
+    };
   }, []);
 
   const handleOpenProjector = async (id: 'projector1' | 'projector2') => {
@@ -44,12 +54,27 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
             Configure Projector 1, Projector 2 (extended desktop fullscreen), and OBS View (transparent browser overlay).
           </p>
         </div>
-        <button
-          onClick={loadDisplays}
-          className="px-3 py-2 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1.5 text-slate-200"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Detect Monitors
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => window.jsview.identifyDisplays()}
+            disabled={isWeb}
+            title={isWeb ? 'Desktop app only' : 'Flash display numbers on all connected monitors'}
+            className={`px-3 py-2 rounded-lg border text-xs font-medium flex items-center gap-1.5 ${
+              isWeb
+                ? 'bg-[#161F30] border-[#232F46] text-slate-500 cursor-not-allowed opacity-75'
+                : 'bg-[#161F30] hover:bg-[#1E293B] border-[#232F46] text-amber-300'
+            }`}
+          >
+            <Monitor className="w-3.5 h-3.5" /> Identify Displays
+            {isWeb && <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px]">Desktop app only</span>}
+          </button>
+          <button
+            onClick={loadDisplays}
+            className="px-3 py-2 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-medium flex items-center gap-1.5 text-slate-200"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Detect Monitors
+          </button>
+        </div>
       </div>
 
       {displays.length < 2 && (
@@ -181,6 +206,12 @@ export const ThreeScreenPage: React.FC<ThreeScreenPageProps> = ({
                   </>
                 )}
               </div>
+              <button
+                onClick={() => window.jsview.sendTestPattern(id)}
+                className="w-full py-1.5 rounded-lg bg-[#0B0F17] hover:bg-[#161F30] border border-[#232F46] text-[11px] font-medium text-sky-300"
+              >
+                Send Test Pattern to {out.label}
+              </button>
             </div>
           );
         })}

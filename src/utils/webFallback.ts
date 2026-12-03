@@ -423,6 +423,24 @@ export function initWebFallbackIfNeeded(): void {
     getDisplays: async () => [
       { id: 'web-1', label: 'Browser Window / Popout', isPrimary: true, bounds: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }, scaleFactor: 1, connected: true },
     ],
+    identifyDisplays: async () => ({ ok: false, count: 0 }),
+    sendTestPattern: async (id: 'projector1' | 'projector2') => {
+      outputs[id].currentSlide = {
+        id: `test-pattern-${id}`,
+        sourceType: 'custom',
+        title: `${outputs[id].label} — Test Pattern`,
+        body: `Display Alignment & Contrast Check\n${outputs[id].label} Active • JS VIEW`,
+        reference: 'TEST PATTERN',
+        language: 'en',
+      };
+      outputs[id].nextSlide = null;
+      outputs[id].isClear = false;
+      outputs[id].isBlack = false;
+      emitOut();
+      return { ok: true };
+    },
+    getDisplayNotice: async () => null,
+    onDisplayNotice: () => () => {},
     assignMonitor: async () => ({ outputs, syncMode }),
     openProjector: async (id: 'projector1' | 'projector2') => {
       outputs[id].isLive = true;

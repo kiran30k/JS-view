@@ -2,6 +2,7 @@ import { BrowserWindow, screen } from 'electron';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { getDb } from '../db/database';
+import { logLine } from './logService';
 import type {
   AnimationSettings,
   OutputId,
@@ -13,12 +14,18 @@ import type {
 } from '../types/jsview';
 
 type StateListener = (outputs: Record<OutputId, OutputState>, syncMode: SyncMode) => void;
+type NoticeListener = (notice: string | null) => void;
 
 export class DisplayManager {
   private outputs: Record<OutputId, OutputState>;
   private syncMode: SyncMode = 'independent';
   private projectorWindows: Partial<Record<'projector1' | 'projector2', BrowserWindow>> = {};
+  private identifyWindows: BrowserWindow[] = [];
+  private identifyTimer: NodeJS.Timeout | null = null;
+  private fallenBackOutputs: Set<'projector1' | 'projector2'> = new Set();
+  private lastTopologyNotice: string | null = null;
   private listeners: Set<StateListener> = new Set();
+  private noticeListeners: Set<NoticeListener> = new Set();
   private preloadPath: string;
   private isDev: boolean;
   private animations: AnimationSettings;
@@ -175,6 +182,22 @@ export class DisplayManager {
     return () => this.listeners.delete(listener);
   }
 
+  public subscribeNotice(listener: NoticeListener): () => void {
+    this.noticeListeners.add(listener);
+    return () => this.noticeListeners.delete(listener);
+  }
+
+  public getLastTopologyNotice(): string | null {
+    return this.lastTopologyNotice;
+  }
+
+  private emitNotice(notice: string | null): void {
+    this.lastTopologyNotice = notice;
+    for (const listener of this.noticeListeners) {
+      listener(notice);
+    }
+  }
+
   private emit(): void {
     for (const listener of this.listeners) {
       listener(this.outputs, this.syncMode);
@@ -236,11 +259,19 @@ export class DisplayManager {
     }
 
     const displays = this.getPhysicalDisplays();
+    if (displays.length === 0) {
+      const msg = `${this.outputs[outputId].label}: No physical displays detected.`;
+      this.emitNotice(msg);
+      return { ok: false, warning: msg };
+    }
     const assignedId = this.outputs[outputId].monitorId;
     let targetDisplay = displays.find((d) => d.id === assignedId);
     let warning: string | undefined;
 
     if (!targetDisplay) {
+      if (assignedId) {
+        this.fallenBackOutputs.add(outputId);
+      }
       // Try to pick a non-primary display automatically if available
       const secondary = displays.filter((d) => !d.isPrimary);
       if (outputId === 'projector1' && secondary[0]) {
@@ -248,9 +279,12 @@ export class DisplayManager {
       } else if (outputId === 'projector2' && secondary[1]) {
         targetDisplay = secondary[1];
       } else {
-        targetDisplay = displays[0];
-        warning = `${this.outputs[outputId].label}: Assigned external monitor not detected. Opened on primary display.`;
+        targetDisplay = displays.find((d) => d.isPrimary) || displays[0];
+        warning = `${this.outputs[outputId].label}: Assigned external monitor not detected. Opened on ${targetDisplay.label}.`;
+        this.emitNotice(warning);
       }
+    } else {
+      this.fallenBackOutputs.delete(outputId);
     }
 
     const win = new BrowserWindow({
@@ -415,11 +449,169 @@ export class DisplayManager {
     this.emit();
   }
 
+  private boundsMatch(
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number }
+  ): boolean {
+    return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  }
+
+  private moveWindowToDisplay(win: BrowserWindow, display: PhysicalDisplay): void {
+    try {
+      const wasFullscreen = win.isFullScreen();
+      if (wasFullscreen) win.setFullScreen(false);
+      win.setBounds(display.bounds);
+      if (wasFullscreen) win.setFullScreen(true);
+    } catch (err) {
+      logLine('WARN', 'display', `Failed to reposition projector window to ${display.label}`, err);
+    }
+  }
+
   public handleDisplayTopologyChange(): void {
+    const displays = this.getPhysicalDisplays();
+    if (displays.length === 0) {
+      this.emit();
+      return;
+    }
+
+    const primaryDisplay = displays.find((d) => d.isPrimary) || displays[0];
+    const secondary = displays.filter((d) => !d.isPrimary);
+    const notices: string[] = [];
+
+    for (const id of ['projector1', 'projector2'] as const) {
+      const win = this.projectorWindows[id];
+      if (!win || win.isDestroyed()) continue;
+
+      const assignedId = this.outputs[id].monitorId;
+      const winBounds = win.getBounds();
+
+      if (assignedId) {
+        const remembered = displays.find((d) => d.id === assignedId);
+        if (remembered) {
+          if (this.fallenBackOutputs.has(id) || !this.boundsMatch(winBounds, remembered.bounds)) {
+            this.moveWindowToDisplay(win, remembered);
+            if (this.fallenBackOutputs.has(id)) {
+              this.fallenBackOutputs.delete(id);
+              const msg = `${this.outputs[id].label}: Reconnected to assigned monitor (${remembered.label}).`;
+              notices.push(msg);
+              logLine('INFO', 'display', msg);
+            }
+          }
+        } else {
+          this.fallenBackOutputs.add(id);
+          if (!this.boundsMatch(winBounds, primaryDisplay.bounds)) {
+            this.moveWindowToDisplay(win, primaryDisplay);
+          }
+          const msg = `${this.outputs[id].label}: Assigned monitor disconnected. Moved safely to ${primaryDisplay.label}.`;
+          notices.push(msg);
+          logLine('WARN', 'display', msg);
+        }
+      } else {
+        // Auto-select mode: verify current window center is inside a connected display
+        const cx = winBounds.x + Math.floor(winBounds.width / 2);
+        const cy = winBounds.y + Math.floor(winBounds.height / 2);
+        const onConnected = displays.find(
+          (d) => cx >= d.bounds.x && cx < d.bounds.x + d.bounds.width && cy >= d.bounds.y && cy < d.bounds.y + d.bounds.height
+        );
+        if (!onConnected) {
+          const fallback =
+            (id === 'projector1' ? secondary[0] : secondary[1]) || primaryDisplay;
+          this.moveWindowToDisplay(win, fallback);
+          const msg = `${this.outputs[id].label}: Display disconnected. Moved safely to ${fallback.label}.`;
+          notices.push(msg);
+          logLine('WARN', 'display', msg);
+        }
+      }
+    }
+
+    if (notices.length > 0) {
+      this.emitNotice(notices.join(' '));
+    }
     this.emit();
   }
 
+  public closeIdentifyWindows(): void {
+    if (this.identifyTimer) {
+      clearTimeout(this.identifyTimer);
+      this.identifyTimer = null;
+    }
+    for (const win of this.identifyWindows) {
+      if (win && !win.isDestroyed()) {
+        try {
+          win.close();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    this.identifyWindows = [];
+  }
+
+  public identifyDisplays(durationMs = 3000): { ok: boolean; count: number } {
+    this.closeIdentifyWindows();
+    const displays = this.getPhysicalDisplays();
+    displays.forEach((d, idx) => {
+      const w = 320;
+      const h = 180;
+      const x = d.bounds.x + Math.floor((d.bounds.width - w) / 2);
+      const y = d.bounds.y + Math.floor((d.bounds.height - h) / 2);
+      const safeLabel = d.label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const win = new BrowserWindow({
+        x,
+        y,
+        width: w,
+        height: h,
+        frame: false,
+        transparent: false,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        focusable: false,
+        resizable: false,
+        backgroundColor: '#0B0F17',
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      const html = `<!doctype html><html><body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0B0F17;color:#F8FAFC;font-family:system-ui,sans-serif;border:3px solid #F59E0B;box-sizing:border-box;text-align:center;">
+        <div style="font-size:64px;font-weight:800;color:#FBBF24;line-height:1;">${idx + 1}</div>
+        <div style="font-size:14px;font-weight:600;margin-top:8px;">${safeLabel}</div>
+        <div style="font-size:12px;color:#94A3B8;margin-top:4px;">${d.bounds.width}×${d.bounds.height}${d.isPrimary ? ' • Primary' : ''}</div>
+      </body></html>`;
+      win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      this.identifyWindows.push(win);
+    });
+
+    if (this.identifyWindows.length > 0) {
+      this.identifyTimer = setTimeout(() => {
+        this.closeIdentifyWindows();
+      }, durationMs);
+      if (typeof this.identifyTimer.unref === 'function') {
+        this.identifyTimer.unref();
+      }
+    }
+    return { ok: true, count: displays.length };
+  }
+
+  public sendTestPattern(outputId: 'projector1' | 'projector2'): { ok: boolean } {
+    const out = this.outputs[outputId];
+    out.currentSlide = {
+      id: `test-pattern-${outputId}`,
+      sourceType: 'custom',
+      title: `${out.label} — Test Pattern`,
+      body: `Display Alignment & Contrast Check\n${out.label} Active • JS VIEW`,
+      reference: 'TEST PATTERN',
+      language: 'en',
+    };
+    out.nextSlide = null;
+    out.isClear = false;
+    out.isBlack = false;
+    this.emit();
+    return { ok: true };
+  }
+
   public closeAllProjectors(): void {
+    this.closeIdentifyWindows();
     this.closeProjectorWindow('projector1');
     this.closeProjectorWindow('projector2');
   }
