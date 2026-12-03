@@ -47,6 +47,8 @@ Module._load = function (request, parent, isMain) {
 
 const { initDatabase, getDb, closeDatabase } = require('../dist-electron/db/database');
 const { DisplayManager } = require('../dist-electron/services/displayManager');
+const { parseLastSessionValue } = require('../dist-electron/services/sessionService');
+const { getLogFilePath } = require('../dist-electron/services/logService');
 
 (async () => {
   try {
@@ -122,6 +124,13 @@ const { DisplayManager } = require('../dist-electron/services/displayManager');
     assert.strictEqual(state.outputs.projector1.isLive, false, 'Projector 1 must remain closed until operator opens it');
     assert.strictEqual(state.outputs.projector1.currentSlide?.title, 'Grace Greater Than Our Sin');
     assert.strictEqual(state.outputs.projector1.nextSlide?.id, 'song-10-st-2');
+
+    // 4. Corrupt / half-written / invalid last_session JSON must be ignored safely with a WARN log line
+    assert.strictEqual(parseLastSessionValue('{half-written-json'), null, 'Corrupt JSON should return null');
+    assert.strictEqual(parseLastSessionValue('{"nav":"songs"}'), null, 'Invalid shape should return null');
+    const logContent = fs.readFileSync(getLogFilePath(), 'utf-8');
+    assert.ok(logContent.includes('Ignoring corrupt last_session JSON'), 'Corrupt JSON warning should be logged');
+    assert.ok(logContent.includes('Ignoring invalid last_session shape'), 'Invalid shape warning should be logged');
 
     console.log('test-session-recovery.js passed');
   } finally {

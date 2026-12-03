@@ -27,6 +27,7 @@ import {
   runAutoBackupOnQuit,
 } from './services/backupService';
 import { exportDiagnosticsZip, installProcessErrorHandlers, logLine } from './services/logService';
+import { parseLastSessionValue } from './services/sessionService';
 import type { BibleTranslation, OutputId, OutputStyle, SongStanza, SyncMode } from './types/jsview';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -559,15 +560,9 @@ function registerIpcHandlers(): void {
       const row = getDb().prepare("SELECT value FROM app_settings WHERE key = 'last_session'").get() as
         | { value: string }
         | undefined;
-      if (!row?.value) return null;
-      const parsed = JSON.parse(row.value);
-      if (!parsed || typeof parsed !== 'object' || !parsed.outputs || typeof parsed.outputs !== 'object') {
-        logLine('WARN', 'session', 'Ignoring invalid last_session shape in app_settings');
-        return null;
-      }
-      return parsed;
+      return parseLastSessionValue(row?.value);
     } catch (err) {
-      logLine('WARN', 'session', 'Ignoring corrupt last_session JSON in app_settings', err);
+      logLine('WARN', 'session', 'Failed to query last_session from app_settings', err);
       return null;
     }
   });
@@ -575,6 +570,7 @@ function registerIpcHandlers(): void {
     getDb()
       .prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('last_session', ?, datetime('now'))")
       .run(JSON.stringify(snapshot));
+    flushDatabase();
     return { ok: true };
   });
   ipcMain.handle('session:clear', () => {
