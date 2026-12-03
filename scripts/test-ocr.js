@@ -8,6 +8,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsview-ocr-test-'));
 
 let createdWorkers = 0;
 let terminatedWorkers = 0;
+const workerLangCalls = [];
 
 const origLoad = Module._load;
 Module._load = function (request, parent, isMain) {
@@ -25,6 +26,7 @@ Module._load = function (request, parent, isMain) {
       ...mod,
       createWorker: async (...args) => {
         createdWorkers += 1;
+        workerLangCalls.push(args[0]);
         const worker = await origCreateWorker(...args);
         const origTerminate = worker.terminate.bind(worker);
         worker.terminate = async (...tArgs) => {
@@ -86,9 +88,18 @@ function createWhiteBmp(width, height) {
     assert.strictEqual(createdWorkers, 4, `Expected 4 workers created, got ${createdWorkers}`);
     assert.strictEqual(terminatedWorkers, 4, `Expected 4 workers terminated, got ${terminatedWorkers}`);
 
-    console.log('OCR worker leak tests PASSED:', {
+    // Verify both OCR language modes ('eng+tel' default and 'tel' Telugu-only)
+    await importSongsFromFile(bmpPath, book.id, 'OCR Lang Default', true, 'eng+tel');
+    await importSongsFromFile(bmpPath, book.id, 'OCR Lang Telugu Only', true, 'tel');
+    assert.deepStrictEqual(workerLangCalls[4], ['eng', 'tel']);
+    assert.deepStrictEqual(workerLangCalls[5], ['tel']);
+    assert.strictEqual(createdWorkers, 6);
+    assert.strictEqual(terminatedWorkers, 6);
+
+    console.log('OCR worker leak & language mode tests PASSED:', {
       createdWorkers,
       terminatedWorkers,
+      langsTested: [workerLangCalls[4], workerLangCalls[5]],
       rssMB: rssSamples,
     });
   } finally {

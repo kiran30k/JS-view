@@ -37,8 +37,8 @@ const api = {
   saveSong: (song: unknown) => ipcRenderer.invoke('songs:save', song),
   deleteSong: (id: number) => ipcRenderer.invoke('songs:delete', id),
   toggleSongFav: (id: number) => ipcRenderer.invoke('songs:toggleFav', id),
-  importSongFile: (filePath: string, songbookId: number, sourceName: string) =>
-    ipcRenderer.invoke('songs:importFile', filePath, songbookId, sourceName),
+  importSongFile: (filePath: string, songbookId: number, sourceName: string, ocrLanguage?: 'eng+tel' | 'tel') =>
+    ipcRenderer.invoke('songs:importFile', filePath, songbookId, sourceName, ocrLanguage),
   getCompletenessReport: () => ipcRenderer.invoke('songs:completenessReport'),
   updateSongbookStatus: (id: number, status: string, expectedCount?: number | null) =>
     ipcRenderer.invoke('songs:updateBookStatus', id, status, expectedCount),

@@ -269,8 +269,10 @@ function registerIpcHandlers(): void {
     return { ok: true };
   });
 
-  ipcMain.handle('songs:importFile', (_e, filePath: string, songbookId: number, sourceName: string) =>
-    importSongsFromFile(filePath, songbookId, sourceName)
+  ipcMain.handle(
+    'songs:importFile',
+    (_e, filePath: string, songbookId: number, sourceName: string, ocrLanguage?: 'eng+tel' | 'tel') =>
+      importSongsFromFile(filePath, songbookId, sourceName, true, ocrLanguage || 'eng+tel')
   );
 
   ipcMain.handle('songs:completenessReport', () => generateCompletenessReports());

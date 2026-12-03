@@ -57,6 +57,7 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
     }
   }, [songsCount]);
   const [activeSong, setActiveSong] = useState<Song | null>(null);
+  const [ocrLanguage, setOcrLanguage] = useState<'eng+tel' | 'tel'>('eng+tel');
   const [reports, setReports] = useState<SongCompletenessReport[]>([]);
 
   // Editor state
@@ -186,13 +187,20 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
     setImporting(true);
     setImportStatus('Importing and parsing songbook...');
     try {
-      const res = await (window.jsview.importSongFile as (f: string | File, id: number, s: string) => Promise<{
-        imported: number;
-        skipped: number;
-        duplicatesSkipped?: number;
-        flaggedForOcr: number;
-        errors: string[];
-      }>)(fileOrPath, importBookId, importSourceName);
+      const res = await (
+        window.jsview.importSongFile as (
+          f: string | File,
+          id: number,
+          s: string,
+          ocrLang?: 'eng+tel' | 'tel'
+        ) => Promise<{
+          imported: number;
+          skipped: number;
+          duplicatesSkipped?: number;
+          flaggedForOcr: number;
+          errors: string[];
+        }>
+      )(fileOrPath, importBookId, importSourceName, ocrLanguage);
       setImportStatus(
         `Imported: ${res.imported} | Skipped: ${res.skipped}${
           res.duplicatesSkipped !== undefined ? ` (Duplicates: ${res.duplicatesSkipped})` : ''
@@ -649,7 +657,7 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
                 Browser mode supports CSV, Excel (.xlsx), JSON, and TXT imports. PDF text extraction and offline Tesseract OCR require the JS VIEW Windows desktop app.
               </p>
             )}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">Target Collection</label>
                 <select
@@ -669,6 +677,17 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
                   onChange={(e) => setImportSourceName(e.target.value)}
                   className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
                 />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">OCR Language (Image Imports)</label>
+                <select
+                  value={ocrLanguage}
+                  onChange={(e) => setOcrLanguage(e.target.value as 'eng+tel' | 'tel')}
+                  className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                >
+                  <option value="eng+tel">English + Telugu (Default)</option>
+                  <option value="tel">Telugu only</option>
+                </select>
               </div>
             </div>
 

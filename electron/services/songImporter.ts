@@ -127,11 +127,14 @@ function seedTessdataCache(langPath: string, cachePath: string, langs: string[])
   }
 }
 
+export type OcrLanguageMode = 'eng+tel' | 'tel';
+
 export async function importSongsFromFile(
   filePath: string,
   songbookId: number,
   sourceName: string,
-  useOcrIfEmpty = true
+  useOcrIfEmpty = true,
+  ocrLanguage: OcrLanguageMode = 'eng+tel'
 ): Promise<ImportSummary> {
   const ext = path.extname(filePath).toLowerCase();
   let rows: ImportedSongRow[] = [];
@@ -186,10 +189,11 @@ export async function importSongsFromFile(
   } else if (['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'].includes(ext)) {
     const langPath = resolveTessdataDir();
     const cachePath = path.join(app.getPath('userData'), 'tessdata-cache');
+    const langs = ocrLanguage === 'tel' ? ['tel'] : ['eng', 'tel'];
     // tesseract.js v5 treats env==='electron' as non-node and tries node-fetch on langPath;
     // pre-seeding cachePath lets it read local .traineddata files via fs.readFile offline.
-    seedTessdataCache(langPath, cachePath, ['eng', 'tel']);
-    const worker = await createWorker(['eng', 'tel'], 1, {
+    seedTessdataCache(langPath, cachePath, langs);
+    const worker = await createWorker(langs, 1, {
       langPath,
       cachePath,
       gzip: false,
