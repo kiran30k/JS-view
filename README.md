@@ -115,5 +115,12 @@ When running the web build on Vercel, `/api/obs-sync` requires:
 - OCR-imported songs are flagged as `Awaiting OCR Review` and must be proofread before saving or projecting.
 
 ### Release Notes
+- **`v1.0.0-rc5`**: Reliability & hardening release:
+  - **Automatic Backups:** Daily and on-quit `.zip` backups keeping 1 newest backup per calendar day for the last 7 days plus up to 2 recent backups from the last 24 hours; async streaming compression avoids live-service stutter and scheduled backups skip when a projector or OBS overlay is live.
+  - **Diagnostics Export & Logs:** Rotating redacted logs (`%APPDATA%\js-view\logs\jsview.log`) and **Export Diagnostics** `.zip` (never includes `jsview.sqlite` or songs).
+  - **Display Resilience:** Hot-unplugging a projector monitor moves the window safely to the primary display and restores it automatically on reconnect; includes **Identify Displays** and **Send Test Pattern**.
+  - **Bundled Offline Fonts:** Local `Inter` and `Noto Sans Telugu` (SIL OFL 1.1) with zero external font requests, plus `Nirmala UI` / `Mangal` Devanagari fallbacks for the upstream Hindi verse at **Amos 7:1** (`root[29].chapters[6][0]`) in `te_ov.json`.
+  - **Session Recovery:** Atomic `<userData>/last-session.json` persistence with a non-intrusive **Restore Last Session** prompt on restart (projectors never auto-open).
+  - **User Data Location:** Stored in `%APPDATA%\js-view` (copy `%APPDATA%\js-view\backups` to a USB drive regularly).
 - **`v1.0.0-rc3`**: First good build of the `rc2`/`rc3` line; includes the OBS overlay script fix (`be40570`), animation tokens/runtime tests, and the Telugu-only OCR language option.
-- **`v1.0.0-rc2` (superseded)**: Has a broken desktop OBS overlay at `http://127.0.0.1:3948/overlay/obs` due to a template-literal regex escaping bug introduced in `d4aefd6` and fixed in `be40570`. Use `v1.0.0-rc3` instead.
+- **`v1.0.0-rc2` (superseded)**: Desktop OBS overlay at `http://127.0.0.1:3948/overlay/obs` was broken due to a template-literal regex escaping bug introduced in `d4aefd6` and fixed in `be40570`. Use `v1.0.0-rc5`.
