@@ -219,6 +219,9 @@ async function testOverlayWithHeadlessBrowser() {
     assert.strictEqual(before.text, 'Before Reconnect');
     assert.strictEqual(before.statusVisible, false);
 
+    // Ensure initial fonts finish loading before stopping server for reconnect test
+    await evalJs('document.fonts.ready');
+
     // Stop and restart OverlayServer; verify automatic WS reconnect & clean replay
     await server.stop();
     await new Promise((r) => setTimeout(r, 300));
