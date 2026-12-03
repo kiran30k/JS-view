@@ -304,7 +304,7 @@ export class OverlayServer {
       if (val.startsWith('#')) el.style.backgroundColor = val;
       else if (val.startsWith('linear-gradient') || val.startsWith('radial-gradient')) el.style.background = val;
       else {
-        var safeUrl = encodeURI(val).replace(/["'()\\]/g, function(c) { return '\\' + c; });
+        var safeUrl = encodeURI(val).replace(/["'()\\\\]/g, function(c) { return '\\\\' + c; });
         el.style.backgroundImage = 'url("' + safeUrl + '")';
         el.style.backgroundSize = 'cover';
         el.style.backgroundPosition = 'center';
