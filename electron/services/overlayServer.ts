@@ -1,13 +1,21 @@
+import crypto from 'crypto';
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
+import path from 'path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { OutputState } from '../types/jsview';
+
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp']);
+const NON_LOCAL_PREFIX_RE = /^(?:#|linear-gradient|radial-gradient|conic-gradient|gradient|data:|https?:|blob:)/i;
 
 export class OverlayServer {
   private server: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   private port: number;
   private latestState: OutputState | null = null;
+  private bgTokens = new Map<string, string>();
+  private bgPathToToken = new Map<string, string>();
 
   constructor(port = 3948) {
     this.port = port;
@@ -31,6 +39,15 @@ export class OverlayServer {
 
       app.get('/api/state', (_req, res) => {
         res.json(this.latestState || {});
+      });
+
+      app.get('/bg/:token', (req, res) => {
+        const filePath = this.bgTokens.get(req.params.token);
+        if (!filePath || !fs.existsSync(filePath)) {
+          res.status(404).end();
+          return;
+        }
+        res.sendFile(path.resolve(filePath));
       });
 
       const server = http.createServer(app);
@@ -124,10 +141,44 @@ export class OverlayServer {
     });
   }
 
+  private rewriteBgValue(val: string | undefined): string | undefined {
+    if (!val || val === 'transparent' || NON_LOCAL_PREFIX_RE.test(val)) {
+      return val;
+    }
+    const ext = path.extname(val).toLowerCase();
+    if (!IMAGE_EXTENSIONS.has(ext)) {
+      return 'transparent';
+    }
+    let token = this.bgPathToToken.get(val);
+    if (!token) {
+      token = crypto.randomBytes(16).toString('hex');
+      this.bgPathToToken.set(val, token);
+      this.bgTokens.set(token, val);
+    }
+    return `http://127.0.0.1:${this.port}/bg/${token}`;
+  }
+
+  private rewriteStateBackgrounds(state: OutputState): OutputState {
+    if (!state.style) return state;
+    const style = { ...state.style };
+    if (style.backgroundValue !== undefined) {
+      style.backgroundValue = this.rewriteBgValue(style.backgroundValue) ?? style.backgroundValue;
+    }
+    if (style.obsSeparateBg) {
+      style.obsSeparateBg = {
+        song: this.rewriteBgValue(style.obsSeparateBg.song),
+        bible: this.rewriteBgValue(style.obsSeparateBg.bible),
+        announcement: this.rewriteBgValue(style.obsSeparateBg.announcement),
+      };
+    }
+    return { ...state, style };
+  }
+
   public broadcast(state: OutputState): void {
-    this.latestState = state;
+    const rewritten = this.rewriteStateBackgrounds(state);
+    this.latestState = rewritten;
     if (!this.wss) return;
-    const payload = JSON.stringify(state);
+    const payload = JSON.stringify(rewritten);
     for (const client of this.wss.clients) {
       if (client.readyState === WebSocket.OPEN) {
         client.send(payload);
@@ -226,7 +277,8 @@ export class OverlayServer {
       if (val.startsWith('#')) el.style.backgroundColor = val;
       else if (val.startsWith('linear-gradient') || val.startsWith('radial-gradient')) el.style.background = val;
       else {
-        el.style.backgroundImage = 'url("' + val + '")';
+        var safeUrl = encodeURI(val).replace(/["'()\\]/g, function(c) { return '\\' + c; });
+        el.style.backgroundImage = 'url("' + safeUrl + '")';
         el.style.backgroundSize = 'cover';
         el.style.backgroundPosition = 'center';
       }
