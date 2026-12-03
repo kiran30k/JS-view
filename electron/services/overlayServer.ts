@@ -40,6 +40,13 @@ export class OverlayServer {
 
       const app = express();
 
+      const distFonts = path.join(__dirname, '../../dist/assets/fonts');
+      const publicFonts = path.join(__dirname, '../../public/assets/fonts');
+      const fontsDir = fs.existsSync(distFonts) ? distFonts : fs.existsSync(publicFonts) ? publicFonts : null;
+      if (fontsDir) {
+        app.use('/assets/fonts', express.static(fontsDir));
+      }
+
       // Serve transparent OBS browser overlay
       app.get('/overlay/obs', (_req, res) => {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -226,9 +233,7 @@ export class OverlayServer {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JS VIEW — OBS Transparent Overlay</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+Telugu:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/fonts/fonts.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
