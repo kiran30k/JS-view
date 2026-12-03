@@ -610,6 +610,22 @@ export class DisplayManager {
     return { ok: true };
   }
 
+  public restoreOutputSlides(
+    outputId: OutputId,
+    slide: SlideContent | null,
+    queue: SlideContent[],
+    index: number
+  ): void {
+    const out = this.outputs[outputId];
+    out.currentSlide = slide;
+    out.slideQueue = Array.isArray(queue) ? queue : [];
+    out.queueIndex = index ?? 0;
+    out.nextSlide = out.slideQueue[out.queueIndex + 1] || null;
+    out.isClear = false;
+    out.isBlack = false;
+    this.emit();
+  }
+
   public closeAllProjectors(): void {
     this.closeIdentifyWindows();
     this.closeProjectorWindow('projector1');

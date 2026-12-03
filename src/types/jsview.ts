@@ -303,3 +303,20 @@ export interface AutoBackupEntry {
   sizeBytes: number;
   createdAt: string;
 }
+
+export interface SessionSnapshot {
+  savedAt: string;
+  nav: NavSection;
+  selectedOutput: OutputId;
+  activePlanId?: number | null;
+  outputs: Partial<
+    Record<
+      OutputId,
+      {
+        currentSlide: SlideContent | null;
+        slideQueue: SlideContent[];
+        queueIndex: number;
+      }
+    >
+  >;
+}

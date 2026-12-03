@@ -1082,5 +1082,39 @@ export function initWebFallbackIfNeeded(): void {
     openBackupsFolder: async () => '',
     logRendererError: () => {},
     exportDiagnostics: async () => ({ ok: false, error: 'Diagnostics export is available in the Desktop app only.' }),
+    getLastSession: async () => {
+      try {
+        const raw = localStorage.getItem('jsview:last_session');
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    },
+    saveSession: async (snapshot: unknown) => {
+      try {
+        localStorage.setItem('jsview:last_session', JSON.stringify(snapshot));
+      } catch {
+        // ignore
+      }
+      return { ok: true };
+    },
+    clearSession: async () => {
+      try {
+        localStorage.removeItem('jsview:last_session');
+      } catch {
+        // ignore
+      }
+      return { ok: true };
+    },
+    restoreSessionOutput: async (outputId: OutputId, slide: SlideContent | null, queue: SlideContent[], index: number) => {
+      outputs[outputId].currentSlide = slide;
+      outputs[outputId].slideQueue = Array.isArray(queue) ? queue : [];
+      outputs[outputId].queueIndex = index ?? 0;
+      outputs[outputId].nextSlide = outputs[outputId].slideQueue[outputs[outputId].queueIndex + 1] || null;
+      outputs[outputId].isClear = false;
+      outputs[outputId].isBlack = false;
+      emitOut();
+      return { outputs, syncMode };
+    },
   };
 }

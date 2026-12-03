@@ -17,7 +17,7 @@ import {
   Settings,
   Info,
 } from 'lucide-react';
-import type { NavSection, ObsConfig, OutputId, OutputState, SlideContent, SyncMode } from './types/jsview';
+import type { NavSection, ObsConfig, OutputId, OutputState, SessionSnapshot, SlideContent, SyncMode } from './types/jsview';
 import { Sidebar } from './components/Sidebar';
 import { PreviewPanel } from './components/PreviewPanel';
 import { BottomToolbar } from './components/BottomToolbar';
@@ -72,6 +72,7 @@ const MainDashboard: React.FC = () => {
   const [syncMode, setSyncMode] = useState<SyncMode>('independent');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
+  const [recoverableSession, setRecoverableSession] = useState<SessionSnapshot | null>(null);
   const [obsConfig, setObsConfig] = useState<ObsConfig>({
     host: '127.0.0.1',
     port: 4455,
@@ -116,6 +117,15 @@ const MainDashboard: React.FC = () => {
         notify(cfg.overlayError, 'error');
       }
     });
+    window.jsview.getLastSession?.().then((snap: SessionSnapshot | null) => {
+      if (!snap || !snap.outputs) return;
+      const hasSlide = (['projector1', 'projector2', 'obs'] as OutputId[]).some(
+        (id) => Boolean(snap.outputs[id]?.currentSlide)
+      );
+      if (hasSlide) {
+        setRecoverableSession(snap);
+      }
+    }).catch(() => {});
 
     const unsubOut = window.jsview.onOutputsUpdate((res) => {
       setOutputs(res.outputs);
@@ -137,6 +147,43 @@ const MainDashboard: React.FC = () => {
       unsubObs();
     };
   }, []);
+
+  // Debounced session state persistence (only saves when at least one slide is active)
+  useEffect(() => {
+    if (!outputs) return;
+    const hasSlide = (['projector1', 'projector2', 'obs'] as OutputId[]).some(
+      (id) => Boolean(outputs[id]?.currentSlide)
+    );
+    if (!hasSlide) return;
+
+    const timer = setTimeout(() => {
+      const snapshot: SessionSnapshot = {
+        savedAt: new Date().toISOString(),
+        nav,
+        selectedOutput,
+        outputs: {
+          projector1: {
+            currentSlide: outputs.projector1.currentSlide,
+            slideQueue: outputs.projector1.slideQueue,
+            queueIndex: outputs.projector1.queueIndex,
+          },
+          projector2: {
+            currentSlide: outputs.projector2.currentSlide,
+            slideQueue: outputs.projector2.slideQueue,
+            queueIndex: outputs.projector2.queueIndex,
+          },
+          obs: {
+            currentSlide: outputs.obs.currentSlide,
+            slideQueue: outputs.obs.slideQueue,
+            queueIndex: outputs.obs.queueIndex,
+          },
+        },
+      };
+      window.jsview.saveSession?.(snapshot).catch(() => {});
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [outputs, nav, selectedOutput]);
 
   // Global Keyboard Shortcuts (guarded against input fields)
   useEffect(() => {
@@ -227,10 +274,64 @@ const MainDashboard: React.FC = () => {
     about: { label: 'About JS VIEW', icon: <Info className="w-4 h-4 text-amber-400" /> },
   };
 
+  const handleRestoreSession = async () => {
+    if (!recoverableSession) return;
+    setNav(recoverableSession.nav || 'dashboard');
+    setSelectedOutput(recoverableSession.selectedOutput || 'projector1');
+    for (const id of ['projector1', 'projector2', 'obs'] as OutputId[]) {
+      const saved = recoverableSession.outputs[id];
+      if (saved && saved.currentSlide) {
+        await window.jsview.restoreSessionOutput?.(id, saved.currentSlide, saved.slideQueue || [], saved.queueIndex || 0);
+      }
+    }
+    setRecoverableSession(null);
+    notify('Last session restored (projectors remain closed until opened)', 'success');
+  };
+
+  const handleDismissSession = () => {
+    setRecoverableSession(null);
+    window.jsview.clearSession?.().catch(() => {});
+  };
+
+  const recoverableTitle =
+    recoverableSession?.outputs?.projector1?.currentSlide?.title ||
+    recoverableSession?.outputs?.projector2?.currentSlide?.title ||
+    recoverableSession?.outputs?.obs?.currentSlide?.title ||
+    'Previous slides';
+
   return (
     <div className="jsview-studio w-screen h-screen flex flex-col bg-[#0B0F17] text-slate-100 overflow-hidden transition-colors duration-200">
       <WelcomeBanner />
       <NetworkStatusBanner />
+      {recoverableSession && (
+        <div
+          data-testid="session-recovery-banner"
+          className="shrink-0 bg-amber-500/10 border-b border-amber-500/30 px-4 py-2 flex items-center justify-between gap-3 text-xs"
+        >
+          <div className="text-amber-200 truncate">
+            <strong className="text-amber-300">Previous session found:</strong> {recoverableTitle} (
+            {new Date(recoverableSession.savedAt).toLocaleTimeString()})
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="restore-session-btn"
+              onClick={handleRestoreSession}
+              className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold"
+            >
+              Restore Last Session
+            </button>
+            <button
+              type="button"
+              data-testid="dismiss-session-btn"
+              onClick={handleDismissSession}
+              className="px-2.5 py-1 rounded bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-slate-300"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {/* Unified Top Studio Header (Desktop + Mobile) */}
       <header className="h-11 shrink-0 bg-[#0F1522] border-b border-[#1E293B] px-3 flex items-center justify-between gap-2 transition-colors duration-200">
         <div className="flex items-center gap-2 min-w-0">

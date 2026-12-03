@@ -554,6 +554,34 @@ function registerIpcHandlers(): void {
     }
     return { ok: true };
   });
+  ipcMain.handle('session:getLast', () => {
+    try {
+      const row = getDb().prepare("SELECT value FROM app_settings WHERE key = 'last_session'").get() as
+        | { value: string }
+        | undefined;
+      if (!row?.value) return null;
+      return JSON.parse(row.value);
+    } catch {
+      return null;
+    }
+  });
+  ipcMain.handle('session:save', (_e, snapshot: unknown) => {
+    getDb()
+      .prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('last_session', ?, datetime('now'))")
+      .run(JSON.stringify(snapshot));
+    return { ok: true };
+  });
+  ipcMain.handle('session:clear', () => {
+    getDb().prepare("DELETE FROM app_settings WHERE key = 'last_session'").run();
+    return { ok: true };
+  });
+  ipcMain.handle(
+    'session:restoreOutput',
+    (_e, outputId: OutputId, slide: unknown, queue: unknown[], index: number) => {
+      displayManager.restoreOutputSlides(outputId, slide as never, (queue || []) as never[], index || 0);
+      return displayManager.getState();
+    }
+  );
   ipcMain.handle('history:add', (_e, entry: { item_type: string; item_id: string; title: string; subtitle?: string }) => {
     getDb()
       .prepare('INSERT INTO recent_history (item_type, item_id, title, subtitle) VALUES (?, ?, ?, ?)')

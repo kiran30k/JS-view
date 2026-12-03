@@ -108,6 +108,11 @@ const api = {
   // Settings, History, Backup, Dialogs
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (settings: unknown) => ipcRenderer.invoke('settings:save', settings),
+  getLastSession: () => ipcRenderer.invoke('session:getLast'),
+  saveSession: (snapshot: unknown) => ipcRenderer.invoke('session:save', snapshot),
+  clearSession: () => ipcRenderer.invoke('session:clear'),
+  restoreSessionOutput: (outputId: OutputId, slide: unknown, queue: unknown[], index: number) =>
+    ipcRenderer.invoke('session:restoreOutput', outputId, slide, queue, index),
   addRecentHistory: (entry: { item_type: string; item_id: string; title: string; subtitle?: string }) =>
     ipcRenderer.invoke('history:add', entry),
   listRecentHistory: () => ipcRenderer.invoke('history:list'),
