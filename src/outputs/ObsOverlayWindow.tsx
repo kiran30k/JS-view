@@ -56,6 +56,14 @@ export const ObsOverlayWindow: React.FC = () => {
                 lastUpdatedRef.current = data.updatedAt;
                 setState(data.obs);
               }
+            } else if (res.status === 400) {
+              const errData = await res.json().catch(() => null);
+              const errMsg = String(errData?.error || '').toLowerCase();
+              if (room.length < 16 || errMsg.includes('at least 16')) {
+                setSyncStatus('Room name too short (min 16)');
+              } else {
+                setSyncStatus('Invalid room name (400)');
+              }
             } else if (res.status === 503) {
               setSyncStatus('Sync storage not configured (503)');
             } else {

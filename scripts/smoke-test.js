@@ -219,9 +219,12 @@ async function testVercelObsSync() {
     assert.strictEqual(r.status, 400);
     assert.strictEqual(r.headers.get('access-control-allow-origin'), 'https://x.test');
 
-    // 400 short room (< 16 chars) on both GET and POST
+    // 400 short room (< 16 chars) and invalid chars on both GET and POST
     r = await handler(new Request('https://x.test/api/obs-sync?room=short123', { method: 'GET' }));
     assert.strictEqual(r.status, 400);
+    const shortGetBody = await r.json();
+    assert.ok(String(shortGetBody.error || '').includes('at least 16'));
+
     r = await handler(
       new Request('https://x.test/api/obs-sync?room=short123', {
         method: 'POST',
@@ -229,6 +232,9 @@ async function testVercelObsSync() {
         body: '{}',
       })
     );
+    assert.strictEqual(r.status, 400);
+
+    r = await handler(new Request('https://x.test/api/obs-sync?room=bad!%40%23room', { method: 'GET' }));
     assert.strictEqual(r.status, 400);
 
     // Localhost allowed in non-production

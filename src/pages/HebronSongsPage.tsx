@@ -686,6 +686,10 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
                 {importStatus}
               </div>
             )}
+
+            <p className="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/25 rounded-lg px-3 py-2">
+              <strong>OCR Proofreading Required:</strong> Songs imported from images or scanned PDFs via OCR are flagged as <em>Awaiting OCR Review</em>. Always proofread Telugu/English spelling and stanza breaks before saving or projecting.
+            </p>
           </div>
         </div>
       )}

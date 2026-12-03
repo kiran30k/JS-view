@@ -63,6 +63,22 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
   }, []);
 
   const isWebMode = isWebRuntime();
+  const roomStr = String(obsRoom || '');
+  const hasInvalidRoomChars = /[^a-zA-Z0-9_-]/.test(roomStr);
+  const isRoomTooShort = roomStr.length > 0 && roomStr.length < 16;
+  const isRoomInvalid = hasInvalidRoomChars || isRoomTooShort;
+
+  const handleGenerateRoomId = () => {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    let id = '';
+    for (let i = 0; i < bytes.length; i++) {
+      id += alphabet[bytes[i] & 63];
+    }
+    setObsRoom(id);
+    localStorage.setItem('jsview:obsRoom', JSON.stringify(id));
+  };
   const overlayUrl = isWebMode
     ? `${window.location.origin}/overlay/obs?room=${encodeURIComponent(obsRoom)}`
     : `http://127.0.0.1:${overlayPort}/overlay/obs`;
@@ -221,17 +237,7 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
                       </label>
                       <button
                         type="button"
-                        onClick={() => {
-                          const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
-                          const bytes = new Uint8Array(24);
-                          crypto.getRandomValues(bytes);
-                          let id = '';
-                          for (let i = 0; i < bytes.length; i++) {
-                            id += alphabet[bytes[i] & 63];
-                          }
-                          setObsRoom(id);
-                          localStorage.setItem('jsview:obsRoom', JSON.stringify(id));
-                        }}
+                        onClick={handleGenerateRoomId}
                         className="text-[11px] text-amber-400 hover:text-amber-300 font-semibold"
                       >
                         Generate random room ID
@@ -288,6 +294,22 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
                     Enter both a <strong>Room Name</strong> and <strong>Sync Token</strong> to enable live OBS overlay sync.
                   </div>
                 )}
+                {isRoomInvalid && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
+                    <span>
+                      {hasInvalidRoomChars
+                        ? 'Saved Room Name contains invalid characters (only letters, numbers, _ and - are allowed).'
+                        : `Saved Room Name is too short (${roomStr.length}/16 chars min) and will be rejected with 400.`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleGenerateRoomId}
+                      className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold"
+                    >
+                      Generate random room ID
+                    </button>
+                  </div>
+                )}
                 {syncError && (
                   <div className="text-[11px] text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
                     {syncError}
@@ -295,23 +317,41 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
                 )}
               </div>
             ) : (
-              <>
-                <div className="flex-1">
-                  <label className="block text-[11px] text-slate-400 mb-1">Overlay Server Port</label>
-                  <input
-                    type="number"
-                    value={overlayPort}
-                    onChange={(e) => setOverlayPort(Number(e.target.value))}
-                    className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
-                  />
+              <div className="flex-1 space-y-2.5">
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <label className="block text-[11px] text-slate-400 mb-1">Overlay Server Port</label>
+                    <input
+                      type="number"
+                      value={overlayPort}
+                      onChange={(e) => setOverlayPort(Number(e.target.value))}
+                      className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <button
+                    onClick={handleApplyOverlayPort}
+                    className="px-4 py-2 rounded-lg bg-[#9E3424] hover:bg-[#b53c2a] text-white text-xs font-semibold"
+                  >
+                    Apply Port
+                  </button>
                 </div>
-                <button
-                  onClick={handleApplyOverlayPort}
-                  className="px-4 py-2 rounded-lg bg-[#9E3424] hover:bg-[#b53c2a] text-white text-xs font-semibold"
-                >
-                  Apply Port
-                </button>
-              </>
+                {isRoomInvalid && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
+                    <span>
+                      {hasInvalidRoomChars
+                        ? 'Saved web sync Room Name contains invalid characters (only letters, numbers, _ and - are allowed).'
+                        : `Saved web sync Room Name is too short (${roomStr.length}/16 chars min).`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleGenerateRoomId}
+                      className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold"
+                    >
+                      Generate random room ID
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
