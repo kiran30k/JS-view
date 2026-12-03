@@ -108,6 +108,9 @@ const api = {
   restoreBackup: (srcPath: string) => ipcRenderer.invoke('backup:restore', srcPath),
   listAutoBackups: () => ipcRenderer.invoke('backup:listAuto'),
   openBackupsFolder: () => ipcRenderer.invoke('backup:openFolder'),
+  logRendererError: (payload: { source?: string; message?: string; detail?: string }) =>
+    ipcRenderer.send('log:rendererError', payload),
+  exportDiagnostics: (destPath: string) => ipcRenderer.invoke('diagnostics:export', destPath),
   openFileDialog: (options: { filters?: { name: string; extensions: string[] }[]; multiSelections?: boolean }) =>
     ipcRenderer.invoke('dialog:openFile', options),
   saveFileDialog: (options: { defaultPath?: string; filters?: { name: string; extensions: string[] }[] }) =>

@@ -26,6 +26,7 @@ import {
   runAutoBackupIfDue,
   runAutoBackupOnQuit,
 } from './services/backupService';
+import { exportDiagnosticsZip, installProcessErrorHandlers, logLine } from './services/logService';
 import type { BibleTranslation, OutputId, OutputStyle, SongStanza, SyncMode } from './types/jsview';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -109,6 +110,10 @@ function createMainWindow(): void {
       mainWindow?.show();
       mainWindow?.focus();
     }, 900);
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    logLine('ERROR', 'renderer', `render-process-gone: ${details.reason} (exitCode=${details.exitCode})`);
   });
 
   mainWindow.on('closed', () => {
@@ -525,6 +530,7 @@ function registerIpcHandlers(): void {
           ? `OBS overlay port ${port} is in use. Change it in OBS Settings.`
           : `OBS overlay server failed to start on port ${port}.`;
       obsService.setOverlayError(msg);
+      logLine('ERROR', 'overlay', msg, err);
       throw err;
     }
   });
@@ -568,6 +574,22 @@ function registerIpcHandlers(): void {
   ipcMain.handle('backup:restore', (_e, srcPath: string) => restoreFullBackup(srcPath));
   ipcMain.handle('backup:listAuto', () => listAutoBackups());
   ipcMain.handle('backup:openFolder', () => shell.openPath(getAutoBackupsDir()));
+  ipcMain.on('log:rendererError', (_e, payload: { source?: string; message?: string; detail?: string }) => {
+    logLine('ERROR', payload?.source || 'renderer', payload?.message || 'Renderer error', payload?.detail);
+  });
+  ipcMain.handle('diagnostics:export', (_e, destPath: string) => {
+    const row = getDb().prepare("SELECT value FROM app_settings WHERE key = 'general'").get() as { value: string } | undefined;
+    const settings = row ? JSON.parse(row.value) : {};
+    const obsCfg = obsService.getConfig();
+    return exportDiagnosticsZip(destPath, {
+      appVersion: app.getVersion(),
+      electronVersion: process.versions.electron,
+      displays: displayManager.getPhysicalDisplays(),
+      settings,
+      obsConfig: obsCfg,
+      extraSecrets: obsCfg.password ? [obsCfg.password] : [],
+    });
+  });
 
   ipcMain.handle('dialog:openFile', async (_e, options) => {
     const props: ('openFile' | 'multiSelections')[] = ['openFile'];
@@ -608,6 +630,8 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(async () => {
+    installProcessErrorHandlers();
+    logLine('INFO', 'main', `JS VIEW ${app.getVersion()} starting`);
     protocol.handle('jsview-media', (request) => handleMediaRequest(request));
 
     await initDatabase();
@@ -628,6 +652,7 @@ if (!gotTheLock) {
       obsService.setOverlayError(undefined);
     } catch (err) {
       console.error('Overlay server failed:', err);
+      logLine('ERROR', 'overlay', 'Overlay server failed to start', err);
       const code = (err as NodeJS.ErrnoException)?.code;
       const msg =
         code === 'EADDRINUSE'

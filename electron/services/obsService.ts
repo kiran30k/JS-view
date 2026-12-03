@@ -1,6 +1,7 @@
 import OBSWebSocket from 'obs-websocket-js';
 import { getDb } from '../db/database';
 import type { ObsConfig } from '../types/jsview';
+import { logLine } from './logService';
 
 export class ObsService {
   private obs: OBSWebSocket;
@@ -108,6 +109,7 @@ export class ObsService {
       return { ok: true };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to connect to OBS WebSocket';
+      logLine('ERROR', 'obsService', `OBS connection failed: ${msg}`);
       this.config.connected = false;
       this.config.lastError = msg;
       this.emit();

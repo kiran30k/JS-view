@@ -5,6 +5,7 @@ import http from 'http';
 import path from 'path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { OutputState } from '../types/jsview';
+import { logLine } from './logService';
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp']);
 const NON_LOCAL_PREFIX_RE = /^(?:#|linear-gradient|radial-gradient|conic-gradient|gradient|data:|https?:|blob:)/i;
@@ -82,6 +83,7 @@ export class OverlayServer {
           reject(err);
         } else {
           console.error('Overlay server error:', err);
+          logLine('ERROR', 'overlayServer', 'Overlay server runtime error', err);
         }
       };
 

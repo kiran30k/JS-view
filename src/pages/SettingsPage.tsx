@@ -364,6 +364,23 @@ export const SettingsPage: React.FC = () => {
               <FolderOpen className="w-3.5 h-3.5" /> Open Backups Folder
             </button>
           )}
+          {!isWebRuntime() && (
+            <button
+              onClick={async () => {
+                const dest = await window.jsview.saveFileDialog({
+                  defaultPath: `jsview-diagnostics-${new Date().toISOString().slice(0, 10)}.zip`,
+                  filters: [{ name: 'JS VIEW Diagnostics Archive', extensions: ['zip'] }],
+                });
+                if (!dest) return;
+                const res = await window.jsview.exportDiagnostics(dest);
+                if (res.ok) notify(`Diagnostics exported: ${res.path}`, 'success');
+                else notify(`Diagnostics error: ${res.error}`, 'error');
+              }}
+              className="px-4 py-2 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-semibold text-slate-200 flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5 text-sky-400" /> Export Diagnostics
+            </button>
+          )}
         </div>
 
         {!isWebRuntime() && (

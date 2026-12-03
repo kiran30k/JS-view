@@ -1062,5 +1062,7 @@ export function initWebFallbackIfNeeded(): void {
     saveFileDialog: async () => null,
     listAutoBackups: async () => [],
     openBackupsFolder: async () => '',
+    logRendererError: () => {},
+    exportDiagnostics: async () => ({ ok: false, error: 'Diagnostics export is available in the Desktop app only.' }),
   };
 }
