@@ -1,6 +1,6 @@
 {
   "name": "js-view",
-  "version": "1.0.0-rc3",
+  "version": "1.0.0-rc4",
   "description": "JS VIEW — Professional Church Presentation & Live Streaming Desktop Application",
   "author": "Jehovah Shammah House of Worship, Anantapuram",
   "main": "dist-electron/main.js",
