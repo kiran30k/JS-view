@@ -32,24 +32,51 @@ function getJson(url) {
   });
 }
 
+function findBrowserExecutable() {
+  const candidates = [
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Google\\Chrome\\Application\\chrome.exe'),
+  ];
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return c;
+  }
+
+  // Check Playwright Chromium cache
+  const pwDir = path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  if (fs.existsSync(pwDir)) {
+    for (const entry of fs.readdirSync(pwDir)) {
+      if (entry.startsWith('chromium-')) {
+        for (const sub of ['chrome-win\\chrome.exe', 'chrome-win64\\chrome.exe']) {
+          const p = path.join(pwDir, entry, sub);
+          if (fs.existsSync(p)) return p;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 async function testOverlayHtmlScriptSyntax() {
   const srv = new OverlayServer(3948);
   const html = srv.getOverlayHtml();
   const m = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(m && m[1], 'Expected inline <script> in overlay HTML');
-  // Throws SyntaxError if template-literal escaping breaks JS syntax (e.g. regex literals)
   new vm.Script(m[1]);
 }
 
-async function testOverlayReconnectWithEdge() {
-  const edgeCandidates = [
-    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
-    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe'),
-  ];
-  const edgePath = edgeCandidates.find((p) => fs.existsSync(p));
-  if (!edgePath) {
-    console.log('Skipping Edge CDP overlay reconnect test (msedge.exe not found)');
-    return;
+async function testOverlayWithHeadlessBrowser() {
+  const browserPath = findBrowserExecutable();
+  if (!browserPath) {
+    if (process.env.JSVIEW_SKIP_BROWSER_TESTS === '1') {
+      console.log('Skipping headless browser overlay test (JSVIEW_SKIP_BROWSER_TESTS=1)');
+      return;
+    }
+    throw new Error(
+      'No headless browser found (tried Edge, Chrome, Playwright Chromium). Install Edge/Chrome or set JSVIEW_SKIP_BROWSER_TESTS=1 to opt out.'
+    );
   }
 
   const port = await getFreePort();
@@ -58,7 +85,7 @@ async function testOverlayReconnectWithEdge() {
   await server.start(port);
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'jsview-edge-tr-'));
   const proc = spawn(
-    edgePath,
+    browserPath,
     [
       '--headless=new',
       `--remote-debugging-port=${cdpPort}`,
@@ -128,8 +155,11 @@ async function testOverlayReconnectWithEdge() {
       ws.on('error', rej);
     });
 
+    const pageErrors = [];
+    const consoleErrors = [];
+
     let msgId = 0;
-    function evalJs(expression) {
+    function send(method, params = {}) {
       return new Promise((resolve, reject) => {
         const id = ++msgId;
         const onMsg = (raw) => {
@@ -137,19 +167,35 @@ async function testOverlayReconnectWithEdge() {
           if (msg.id === id) {
             ws.off('message', onMsg);
             if (msg.error) reject(new Error(msg.error.message));
-            else if (msg.result?.exceptionDetails) reject(new Error(JSON.stringify(msg.result.exceptionDetails)));
-            else resolve(msg.result?.result?.value);
+            else resolve(msg.result);
           }
         };
         ws.on('message', onMsg);
-        ws.send(
-          JSON.stringify({
-            id,
-            method: 'Runtime.evaluate',
-            params: { expression, awaitPromise: true, returnByValue: true },
-          })
-        );
+        ws.send(JSON.stringify({ id, method, params }));
       });
+    }
+
+    ws.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString());
+      if (msg.method === 'Runtime.exceptionThrown') {
+        pageErrors.push(JSON.stringify(msg.params.exceptionDetails));
+      } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+        consoleErrors.push(JSON.stringify(msg.params.args));
+      } else if (msg.method === 'Log.entryAdded' && msg.params.entry?.level === 'error') {
+        const u = msg.params.entry.url || '';
+        if (!u.endsWith('/favicon.ico')) {
+          consoleErrors.push(`${msg.params.entry.text} (${u})`);
+        }
+      }
+    });
+
+    await send('Runtime.enable');
+    await send('Log.enable');
+
+    async function evalJs(expression) {
+      const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
+      return r.result ? r.result.value : undefined;
     }
 
     let before = null;
@@ -212,6 +258,9 @@ async function testOverlayReconnectWithEdge() {
     assert.strictEqual(reducedOv.text, 'Reduced Overlay');
     assert.strictEqual(reducedOv.opacity, '1');
     assert.ok(reducedOv.transitionDuration === '0s' || parseFloat(reducedOv.transitionDuration) <= 0.001);
+
+    assert.deepStrictEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join('; ')}`);
+    assert.deepStrictEqual(consoleErrors, [], `Console errors: ${consoleErrors.join('; ')}`);
   } finally {
     if (ws) ws.close();
     try {
@@ -227,6 +276,6 @@ async function testOverlayReconnectWithEdge() {
 
 (async () => {
   await testOverlayHtmlScriptSyntax();
-  await testOverlayReconnectWithEdge();
+  await testOverlayWithHeadlessBrowser();
   console.log('Transition & overlay reconnect tests PASSED');
 })();
