@@ -128,13 +128,18 @@ export const SettingsPage: React.FC = () => {
       <input
         ref={restoreInputRef}
         type="file"
-        accept=".json"
+        accept=".json,.zip"
         className="hidden"
         onChange={async (e) => {
           const file = e.target.files?.[0];
           if (file) {
             const res = await (window.jsview.restoreBackup as (f: string | File) => Promise<{ ok: boolean; error?: string }>)(file);
-            notify(res.ok ? 'Backup restored. JS VIEW will restart.' : `Restore error: ${res.error}`, res.ok ? 'success' : 'error');
+            if (res.ok) {
+              notify('Backup restored! Reloading page...', 'success');
+              setTimeout(() => window.location.reload(), 600);
+            } else {
+              notify(`Restore error: ${res.error}`, 'error');
+            }
           }
           e.target.value = '';
         }}

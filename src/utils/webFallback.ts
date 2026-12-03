@@ -1038,6 +1038,12 @@ export function initWebFallbackIfNeeded(): void {
     },
     restoreBackup: async (file: File | string) => {
       if (typeof file === 'string') return { ok: false, error: 'Select a JSON backup file' };
+      if (file.name.toLowerCase().endsWith('.zip')) {
+        return {
+          ok: false,
+          error: 'ZIP database backups can only be restored in the Desktop app. In web mode, select a .json backup.',
+        };
+      }
       try {
         const data = JSON.parse(await file.text());
         if (data.songs) lsSet('songs', data.songs);
