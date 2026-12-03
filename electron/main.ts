@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, screen, shell } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
@@ -18,7 +18,14 @@ import {
   searchBible,
   seedBuiltinBiblesIfEmpty,
 } from './services/bibleService';
-import { createFullBackup, restoreFullBackup } from './services/backupService';
+import {
+  createFullBackup,
+  getAutoBackupsDir,
+  listAutoBackups,
+  restoreFullBackup,
+  runAutoBackupIfDue,
+  runAutoBackupOnQuit,
+} from './services/backupService';
 import type { BibleTranslation, OutputId, OutputStyle, SongStanza, SyncMode } from './types/jsview';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -559,6 +566,8 @@ function registerIpcHandlers(): void {
   });
   ipcMain.handle('backup:export', (_e, destPath: string) => createFullBackup(destPath));
   ipcMain.handle('backup:restore', (_e, srcPath: string) => restoreFullBackup(srcPath));
+  ipcMain.handle('backup:listAuto', () => listAutoBackups());
+  ipcMain.handle('backup:openFolder', () => shell.openPath(getAutoBackupsDir()));
 
   ipcMain.handle('dialog:openFile', async (_e, options) => {
     const props: ('openFile' | 'multiSelections')[] = ['openFile'];
@@ -604,6 +613,10 @@ if (!gotTheLock) {
     await initDatabase();
     ensureBibleBooksSeeded();
     seedBuiltinBiblesIfEmpty();
+    runAutoBackupIfDue();
+    setInterval(() => {
+      runAutoBackupIfDue();
+    }, 6 * 60 * 60 * 1000).unref();
 
     const preloadPath = path.join(__dirname, 'preload.js');
     displayManager = new DisplayManager(preloadPath, isDev);
@@ -651,6 +664,11 @@ if (!gotTheLock) {
 }
 
 app.on('before-quit', () => {
+  try {
+    runAutoBackupOnQuit();
+  } catch {
+    // never crash on quit backup failure
+  }
   flushDatabase();
 });
 

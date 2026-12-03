@@ -29,7 +29,13 @@ Module._load = function (request, parent, isMain) {
 };
 
 const { initDatabase, getDb, closeDatabase, loadSqlJs } = require('../dist-electron/db/database');
-const { createFullBackup, restoreFullBackup } = require('../dist-electron/services/backupService');
+const {
+  createFullBackup,
+  restoreFullBackup,
+  getAutoBackupsDir,
+  createAutoBackupNow,
+  listAutoBackups,
+} = require('../dist-electron/services/backupService');
 
 (async () => {
   try {
@@ -122,7 +128,49 @@ const { createFullBackup, restoreFullBackup } = require('../dist-electron/servic
     assert.strictEqual(relaunchCalls, 1, 'Expected app.relaunch() to be called');
     assert.deepStrictEqual(exitCalls, [0], 'Expected app.exit(0) to be called');
 
-    console.log('Backup restore tests PASSED');
+    // (4) Automatic backups: rotation keeps 7, corrupt/half-written excluded, restore works, write failure does not crash
+    const backupsDir = getAutoBackupsDir();
+    const sentinelFile = path.join(backupsDir, 'keep-me-unrelated.txt');
+    fs.writeFileSync(sentinelFile, 'do not delete', 'utf-8');
+
+    for (let i = 0; i < 10; i++) {
+      const autoRes = createAutoBackupNow();
+      assert.strictEqual(autoRes.ok, true, `Auto backup ${i} failed: ${autoRes.error}`);
+      await new Promise((r) => setTimeout(r, 15));
+    }
+
+    const autoZipFiles = fs.readdirSync(backupsDir).filter((f) => f.startsWith('jsview-auto-') && f.endsWith('.zip'));
+    assert.strictEqual(autoZipFiles.length, 7, `Expected 7 rotated auto-backups, got ${autoZipFiles.length}`);
+    assert.ok(fs.existsSync(sentinelFile), 'Unrelated file in backups dir must not be deleted');
+
+    // Drop a corrupt zip and a .tmp half-written file into backupsDir
+    fs.writeFileSync(path.join(backupsDir, 'jsview-auto-2026-01-01-1.zip'), Buffer.from('corrupt-zip', 'utf-8'));
+    fs.writeFileSync(path.join(backupsDir, 'jsview-auto-2026-01-01-2.zip.tmp'), Buffer.from('half-written', 'utf-8'));
+
+    const listed = await listAutoBackups();
+    assert.strictEqual(listed.length, 7, `Expected 7 valid auto-backups listed, got ${listed.length}`);
+    assert.ok(listed.every((b) => !b.name.includes('2026-01-01')), 'Corrupt/half-written backup must not be listed');
+
+    // Restore from newest automatic backup with matching row counts
+    getDb().prepare('INSERT INTO app_settings (key, value) VALUES (?, ?)').run('after_auto', 'temp');
+    const preRestoreCounts = {
+      songbooks: getDb().prepare('SELECT COUNT(*) as c FROM songbooks').get().c,
+      songs: getDb().prepare('SELECT COUNT(*) as c FROM songs').get().c,
+    };
+    const autoRestoreRes = await restoreFullBackup(listed[0].path);
+    assert.strictEqual(autoRestoreRes.ok, true, `Restore from auto backup failed: ${autoRestoreRes.error}`);
+    assert.strictEqual(getDb().prepare('SELECT value FROM app_settings WHERE key = ?').get('after_auto'), undefined);
+    assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM songbooks').get().c, preRestoreCounts.songbooks);
+    assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM songs').get().c, preRestoreCounts.songs);
+
+    // Simulate write failure (backups path is an existing file instead of directory) -> must not throw
+    fs.rmSync(backupsDir, { recursive: true, force: true });
+    fs.writeFileSync(backupsDir, 'blocking-file', 'utf-8');
+    const failRes = createAutoBackupNow();
+    assert.strictEqual(failRes.ok, false, 'Expected write failure to return ok:false without throwing');
+    assert.ok(failRes.error);
+
+    console.log('Backup restore & auto-backup tests PASSED');
     closeDatabase();
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

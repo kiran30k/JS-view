@@ -294,4 +294,12 @@ export interface AppSettings {
   englishFont: string;
   shortcuts: ShortcutMap;
   animations?: AnimationSettings;
+  autoBackupEnabled?: boolean;
+}
+
+export interface AutoBackupEntry {
+  name: string;
+  path: string;
+  sizeBytes: number;
+  createdAt: string;
 }

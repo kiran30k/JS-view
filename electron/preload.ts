@@ -106,6 +106,8 @@ const api = {
   listFavourites: () => ipcRenderer.invoke('favourites:list'),
   exportBackup: (destPath: string) => ipcRenderer.invoke('backup:export', destPath),
   restoreBackup: (srcPath: string) => ipcRenderer.invoke('backup:restore', srcPath),
+  listAutoBackups: () => ipcRenderer.invoke('backup:listAuto'),
+  openBackupsFolder: () => ipcRenderer.invoke('backup:openFolder'),
   openFileDialog: (options: { filters?: { name: string; extensions: string[] }[]; multiSelections?: boolean }) =>
     ipcRenderer.invoke('dialog:openFile', options),
   saveFileDialog: (options: { defaultPath?: string; filters?: { name: string; extensions: string[] }[] }) =>

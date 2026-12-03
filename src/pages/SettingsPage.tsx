@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Settings, Download, Upload, Save, Keyboard, Sparkles, Play, Sliders, Database } from 'lucide-react';
-import type { AnimationSettings, AppSettings, OutputState, ProjectorTransitionType, SlideContent, SyncMode } from '../types/jsview';
+import { Settings, Download, Upload, Save, Keyboard, Sparkles, Play, Sliders, Database, FolderOpen, RotateCcw } from 'lucide-react';
+import type { AnimationSettings, AppSettings, AutoBackupEntry, OutputState, ProjectorTransitionType, SlideContent, SyncMode } from '../types/jsview';
 import { useUi } from '../components/ToastContext';
 import { SlideRenderer } from '../components/SlideRenderer';
 import { applyReduceAnimations, resolveAnimationSettings } from '../utils/animations';
@@ -11,14 +11,19 @@ export const SettingsPage: React.FC = () => {
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [previewStep, setPreviewStep] = useState(0);
+  const [autoBackups, setAutoBackups] = useState<AutoBackupEntry[]>([]);
 
   useEffect(() => {
     window.jsview.getSettings().then((loaded: AppSettings) => {
       setSettings({
         ...loaded,
+        autoBackupEnabled: loaded?.autoBackupEnabled ?? true,
         animations: resolveAnimationSettings(loaded?.animations),
       });
     });
+    if (!isWebRuntime()) {
+      window.jsview.listAutoBackups().then(setAutoBackups).catch(() => {});
+    }
   }, []);
 
   const updateAnimations = (patch: Partial<AnimationSettings>) => {
@@ -351,7 +356,72 @@ export const SettingsPage: React.FC = () => {
           >
             <Upload className="w-3.5 h-3.5" /> Restore from Backup
           </button>
+          {!isWebRuntime() && (
+            <button
+              onClick={() => window.jsview.openBackupsFolder()}
+              className="px-4 py-2 rounded-lg bg-[#161F30] hover:bg-[#1E293B] border border-[#232F46] text-xs font-semibold text-slate-200 flex items-center gap-1.5"
+            >
+              <FolderOpen className="w-3.5 h-3.5" /> Open Backups Folder
+            </button>
+          )}
         </div>
+
+        {!isWebRuntime() && (
+          <div className="pt-2 border-t border-[#1E293B] space-y-3">
+            <label className="flex items-center justify-between bg-[#0B0F17] border border-[#1E293B] rounded-lg px-3 py-2.5 cursor-pointer text-xs">
+              <div>
+                <div className="font-medium text-slate-200">Automatic Backups</div>
+                <div className="text-[11px] text-slate-400">
+                  Back up the database daily and on app exit (keeps newest 7)
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.autoBackupEnabled ?? true}
+                onChange={(e) => setSettings({ ...settings, autoBackupEnabled: e.target.checked })}
+                className="w-4 h-4 accent-emerald-500"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-300">
+                Available Automatic Backups ({autoBackups.length})
+              </div>
+              {autoBackups.length === 0 ? (
+                <div className="text-[11px] text-slate-500">No automatic backups found yet.</div>
+              ) : (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {autoBackups.map((b) => (
+                    <div
+                      key={b.path}
+                      className="flex items-center justify-between gap-2 bg-[#0B0F17] border border-[#1E293B] rounded-lg px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-slate-200 font-mono text-[11px] truncate">{b.name}</div>
+                        <div className="text-[10px] text-slate-400">
+                          {new Date(b.createdAt).toLocaleString()} • {Math.max(1, Math.round(b.sizeBytes / 1024))} KB
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await window.jsview.restoreBackup(b.path);
+                          notify(
+                            res.ok ? 'Backup restored. JS VIEW will restart.' : `Restore error: ${res.error}`,
+                            res.ok ? 'success' : 'error'
+                          );
+                        }}
+                        className="shrink-0 px-3 py-1.5 rounded bg-emerald-600/80 hover:bg-emerald-600 text-white text-[11px] font-semibold flex items-center gap-1"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Restore
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

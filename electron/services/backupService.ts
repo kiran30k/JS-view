@@ -4,6 +4,11 @@ import fs from 'fs';
 import path from 'path';
 import type { Database as SqlJsDatabase } from 'sql.js';
 import { closeDatabase, flushDatabase, getDb, getDbPath, initDatabase, loadSqlJs } from '../db/database';
+import type { AutoBackupEntry } from '../types/jsview';
+
+const AUTO_BACKUP_PREFIX = 'jsview-auto-';
+const AUTO_BACKUP_RE = /^jsview-auto-.*\.zip$/;
+const MAX_AUTO_BACKUPS = 7;
 
 const REQUIRED_TABLES = [
   'songbooks',
@@ -158,4 +163,130 @@ export async function restoreFullBackup(srcZipPath: string): Promise<{ ok: boole
     }, 250);
   }
   return { ok: true };
+}
+
+export function getAutoBackupsDir(): string {
+  const dir = path.join(app.getPath('userData'), 'backups');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+export function isAutoBackupEnabled(): boolean {
+  try {
+    const row = getDb().prepare("SELECT value FROM app_settings WHERE key = 'general'").get() as { value: string } | undefined;
+    if (!row) return true;
+    const parsed = JSON.parse(row.value) as { autoBackupEnabled?: boolean };
+    return parsed.autoBackupEnabled !== false;
+  } catch {
+    return true;
+  }
+}
+
+function getSortedAutoBackupFiles(dir: string): { name: string; fullPath: string; mtimeMs: number; size: number }[] {
+  if (!fs.existsSync(dir)) return [];
+  const entries: { name: string; fullPath: string; mtimeMs: number; size: number }[] = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!AUTO_BACKUP_RE.test(name)) continue;
+    const fullPath = path.join(dir, name);
+    try {
+      const stat = fs.statSync(fullPath);
+      if (stat.isFile()) {
+        entries.push({ name, fullPath, mtimeMs: stat.mtimeMs, size: stat.size });
+      }
+    } catch {
+      // ignore stat errors
+    }
+  }
+  return entries.sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
+}
+
+export function rotateAutoBackups(dir: string, keep = MAX_AUTO_BACKUPS): void {
+  const files = getSortedAutoBackupFiles(dir);
+  for (const oldFile of files.slice(keep)) {
+    try {
+      // Only delete files inside the backups dir matching AUTO_BACKUP_RE
+      if (path.dirname(oldFile.fullPath) === dir && AUTO_BACKUP_RE.test(oldFile.name)) {
+        fs.unlinkSync(oldFile.fullPath);
+      }
+    } catch {
+      // ignore cleanup error
+    }
+  }
+}
+
+export function createAutoBackupNow(): { ok: boolean; path?: string; error?: string } {
+  let tmpPath: string | null = null;
+  try {
+    const dir = getAutoBackupsDir();
+    const now = new Date();
+    const dateTag = now.toISOString().slice(0, 10);
+    const filename = `${AUTO_BACKUP_PREFIX}${dateTag}-${now.getTime()}.zip`;
+    const destPath = path.join(dir, filename);
+    tmpPath = `${destPath}.tmp`;
+
+    createFullBackup(tmpPath);
+    fs.renameSync(tmpPath, destPath);
+    tmpPath = null;
+    rotateAutoBackups(dir, MAX_AUTO_BACKUPS);
+    return { ok: true, path: destPath };
+  } catch (err: unknown) {
+    if (tmpPath && fs.existsSync(tmpPath)) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore
+      }
+    }
+    return { ok: false, error: err instanceof Error ? err.message : 'Auto backup failed' };
+  }
+}
+
+export function runAutoBackupIfDue(): { ok: boolean; skipped?: boolean; path?: string; error?: string } {
+  if (!isAutoBackupEnabled()) return { ok: true, skipped: true };
+  try {
+    const dir = getAutoBackupsDir();
+    const todayPrefix = `${AUTO_BACKUP_PREFIX}${new Date().toISOString().slice(0, 10)}-`;
+    const existing = getSortedAutoBackupFiles(dir);
+    if (existing.some((f) => f.name.startsWith(todayPrefix))) {
+      return { ok: true, skipped: true };
+    }
+    return createAutoBackupNow();
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Daily auto backup check failed' };
+  }
+}
+
+export function runAutoBackupOnQuit(): { ok: boolean; skipped?: boolean; path?: string; error?: string } {
+  if (!isAutoBackupEnabled()) return { ok: true, skipped: true };
+  return createAutoBackupNow();
+}
+
+export async function listAutoBackups(): Promise<AutoBackupEntry[]> {
+  try {
+    const dir = getAutoBackupsDir();
+    const files = getSortedAutoBackupFiles(dir);
+    const valid: AutoBackupEntry[] = [];
+    for (const f of files) {
+      try {
+        const zip = new AdmZip(f.fullPath);
+        const entry = zip.getEntry('jsview.sqlite');
+        if (!entry) continue;
+        const validation = await validateBackupBytes(entry.getData());
+        if (!validation.ok) continue;
+        valid.push({
+          name: f.name,
+          path: f.fullPath,
+          sizeBytes: f.size,
+          createdAt: new Date(f.mtimeMs).toISOString(),
+        });
+      } catch {
+        // Skip corrupt or half-written archives
+      }
+    }
+    return valid;
+  } catch {
+    return [];
+  }
 }

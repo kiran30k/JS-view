@@ -1060,5 +1060,7 @@ export function initWebFallbackIfNeeded(): void {
     },
     openFileDialog: async () => [],
     saveFileDialog: async () => null,
+    listAutoBackups: async () => [],
+    openBackupsFolder: async () => '',
   };
 }
