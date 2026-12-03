@@ -129,7 +129,7 @@
 
 /* Utility classes */
 .anim-page-enter {
-  animation: anim-page-in 240ms var(--ease-decelerate) both;
+  animation: anim-page-in var(--anim-page) var(--ease-decelerate) both;
 }
 
 .anim-header-title {
