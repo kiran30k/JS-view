@@ -150,15 +150,19 @@ export function getDbPath(): string {
   return path.join(dbDir, 'jsview.sqlite');
 }
 
-export async function initDatabase(): Promise<DbWrapper> {
-  if (db) return db;
-  const SQL = await initSqlJs({
+export async function loadSqlJs() {
+  return initSqlJs({
     locateFile: (file: string) => {
       const devPath = path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', file);
       if (fs.existsSync(devPath)) return devPath;
       return path.join(__dirname, '../../node_modules/sql.js/dist', file);
     },
   });
+}
+
+export async function initDatabase(): Promise<DbWrapper> {
+  if (db) return db;
+  const SQL = await loadSqlJs();
 
   const dbPath = getDbPath();
   let sqlDb: SqlJsDatabase;
@@ -169,9 +173,21 @@ export async function initDatabase(): Promise<DbWrapper> {
     sqlDb = new SQL.Database();
   }
 
-  db = new DbWrapper(sqlDb, dbPath);
-  db.exec(SCHEMA_SQL);
-  seedInitialData(db);
+  const candidate = new DbWrapper(sqlDb, dbPath);
+  try {
+    candidate.exec(SCHEMA_SQL);
+    seedInitialData(candidate);
+  } catch (err) {
+    try {
+      sqlDb.close();
+    } catch {
+      // ignore close errors
+    }
+    db = null;
+    throw err;
+  }
+
+  db = candidate;
   return db;
 }
 

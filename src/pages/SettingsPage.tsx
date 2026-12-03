@@ -57,7 +57,7 @@ export const SettingsPage: React.FC = () => {
     });
     if (files && files[0]) {
       const res = await window.jsview.restoreBackup(files[0]);
-      notify(res.ok ? 'Backup restored successfully!' : `Restore error: ${res.error}`, res.ok ? 'success' : 'error');
+      notify(res.ok ? 'Backup restored. JS VIEW will restart.' : `Restore error: ${res.error}`, res.ok ? 'success' : 'error');
     } else {
       restoreInputRef.current?.click();
     }
@@ -134,7 +134,7 @@ export const SettingsPage: React.FC = () => {
           const file = e.target.files?.[0];
           if (file) {
             const res = await (window.jsview.restoreBackup as (f: string | File) => Promise<{ ok: boolean; error?: string }>)(file);
-            notify(res.ok ? 'Backup restored!' : `Restore error: ${res.error}`, res.ok ? 'success' : 'error');
+            notify(res.ok ? 'Backup restored. JS VIEW will restart.' : `Restore error: ${res.error}`, res.ok ? 'success' : 'error');
           }
           e.target.value = '';
         }}
