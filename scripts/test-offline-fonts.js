@@ -5,8 +5,75 @@ const http = require('http');
 const net = require('net');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const { WebSocket } = require('ws');
 const { OverlayServer } = require('../dist-electron/services/overlayServer');
+
+function getWoff2CoveredCodepoints(woff2Path) {
+  const buf = fs.readFileSync(woff2Path);
+  assert.strictEqual(buf.toString('ascii', 0, 4), 'wOF2', `Invalid WOFF2 signature: ${woff2Path}`);
+  function readU128(b, o) {
+    let res = 0;
+    for (let i = 0; i < 5; i++) {
+      const byte = b[o.pos++];
+      res = (res << 7) | (byte & 0x7f);
+      if ((byte & 0x80) === 0) return res;
+    }
+    throw new Error('Invalid UIntBase128 in WOFF2');
+  }
+  const knownTags = [
+    'cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep',
+    'CFF ', 'VORG', 'EBDT', 'EBLC', 'gasp', 'hdmx', 'kern', 'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE',
+    'GDEF', 'GPOS', 'GSUB', 'EBSC', 'JSTF', 'MATH', 'CBDT', 'CBLC', 'COLR', 'CPAL', 'SVG ', 'sbix', 'acnt',
+    'avar', 'bdat', 'bloc', 'bsln', 'cvar', 'fdsc', 'feat', 'fmtx', 'fvar', 'gvar', 'hsty', 'just', 'lcar',
+    'mort', 'morx', 'opbd', 'prop', 'trak', 'Zapf', 'Silf', 'Glat', 'Gloc', 'Feat', 'Sill',
+  ];
+  const numTables = buf.readUInt16BE(12);
+  const o = { pos: 48 };
+  const tables = [];
+  let streamOff = 0;
+  for (let i = 0; i < numTables; i++) {
+    const flags = buf[o.pos++];
+    const tagIdx = flags & 0x3f;
+    const tag = tagIdx === 63 ? buf.toString('ascii', o.pos, (o.pos += 4)) : knownTags[tagIdx];
+    const origLen = readU128(buf, o);
+    const transformVer = (flags >> 6) & 3;
+    let compLen = origLen;
+    if ((tag === 'glyf' || tag === 'loca') ? transformVer !== 3 : transformVer !== 0) {
+      compLen = readU128(buf, o);
+    }
+    tables.push({ tag, origLen, compLen, streamOff });
+    streamOff += compLen;
+  }
+  const compStream = buf.subarray(o.pos, o.pos + buf.readUInt32BE(20));
+  const decomp = zlib.brotliDecompressSync(compStream);
+  const cmapT = tables.find((t) => t.tag === 'cmap');
+  assert(cmapT, `No cmap table in ${woff2Path}`);
+  const cmap = decomp.subarray(cmapT.streamOff, cmapT.streamOff + cmapT.compLen);
+  const numSub = cmap.readUInt16BE(2);
+  const covered = new Set();
+  for (let i = 0; i < numSub; i++) {
+    const subOff = cmap.readUInt32BE(4 + i * 8 + 4);
+    const fmt = cmap.readUInt16BE(subOff);
+    if (fmt === 4) {
+      const segCount = cmap.readUInt16BE(subOff + 6) / 2;
+      for (let s = 0; s < segCount; s++) {
+        const end = cmap.readUInt16BE(subOff + 14 + s * 2);
+        const start = cmap.readUInt16BE(subOff + 14 + segCount * 2 + 2 + s * 2);
+        if (start === 0xffff) continue;
+        for (let cp = start; cp <= end; cp++) covered.add(cp);
+      }
+    } else if (fmt === 12) {
+      const nGroups = cmap.readUInt32BE(subOff + 12);
+      for (let g = 0; g < nGroups; g++) {
+        const start = cmap.readUInt32BE(subOff + 16 + g * 12);
+        const end = cmap.readUInt32BE(subOff + 16 + g * 12 + 4);
+        for (let cp = start; cp <= end; cp++) covered.add(cp);
+      }
+    }
+  }
+  return covered;
+}
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -108,6 +175,38 @@ class CdpClient {
     assert(fs.statSync(p).size > 0, `Empty font asset in dist: ${f}`);
   }
 
+  // 1b. Verify Noto Sans Telugu WOFF2 glyph coverage across U+0C00-0C7F and Telugu Bible (te_ov.json)
+  const teJson = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/bibles/te_ov.json'), 'utf8'));
+  const bibleTeluguCps = new Set();
+  const walkBible = (v) => {
+    if (typeof v === 'string') {
+      for (const ch of v) {
+        const cp = ch.codePointAt(0);
+        if ((cp >= 0x0c00 && cp <= 0x0c7f) || cp === 0x200c || cp === 0x200d) {
+          bibleTeluguCps.add(cp);
+        }
+      }
+    } else if (Array.isArray(v)) v.forEach(walkBible);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walkBible);
+  };
+  walkBible(teJson);
+
+  for (const w of [400, 500, 600, 700]) {
+    const fontPath = path.join(__dirname, `../dist/assets/fonts/noto-sans-telugu-telugu-${w}.woff2`);
+    const covered = getWoff2CoveredCodepoints(fontPath);
+    let blockCount = 0;
+    for (let cp = 0x0c00; cp <= 0x0c7f; cp++) {
+      if (covered.has(cp)) blockCount += 1;
+    }
+    assert.strictEqual(blockCount, 100, `Expected 100 Telugu block codepoints in weight ${w}, got ${blockCount}`);
+    for (const cp of bibleTeluguCps) {
+      assert(
+        covered.has(cp),
+        `Noto Sans Telugu weight ${w} missing Telugu Bible codepoint U+${cp.toString(16).toUpperCase()}`
+      );
+    }
+  }
+
   // 2. Check OverlayServer serves local fonts and has zero Google Fonts links
   const port = await getFreePort();
   const overlay = new OverlayServer(port);
@@ -178,8 +277,8 @@ class CdpClient {
       currentSlide: {
         id: 'tel-font-test',
         sourceType: 'song',
-        title: 'స్తుతి కీర్తన',
-        body: 'స్తు క్ష శ్రీ — స్తుతించుడి యెహోవాను\nPraise the LORD (Inter + Noto Sans Telugu)',
+        title: 'స్తుతి కీర్తన — ప్రార్థన',
+        body: 'స్తు క్ష శ్రీ ప్ర ద్వా న్నా త్ర — స్తుతించుడి యెహోవాను\nPraise the LORD (Inter + Noto Sans Telugu)',
         reference: 'Psalm 150',
         language: 'te',
       },
@@ -227,7 +326,14 @@ class CdpClient {
         return {
           interLoaded: loaded.includes('Inter'),
           teluguLoaded: loaded.includes('Noto Sans Telugu'),
-          hasConjuncts: bodyText.includes('స్తు') && bodyText.includes('క్ష') && bodyText.includes('శ్రీ'),
+          hasConjuncts:
+            bodyText.includes('స్తు') &&
+            bodyText.includes('క్ష') &&
+            bodyText.includes('శ్రీ') &&
+            bodyText.includes('ప్ర') &&
+            bodyText.includes('ద్వా') &&
+            bodyText.includes('న్నా') &&
+            bodyText.includes('త్ర'),
         };
       })()`,
       awaitPromise: true,
