@@ -180,6 +180,8 @@ export async function importSongsFromFile(
       rows = parsePlainTextSongbook(extracted, 'PDF Text');
     } else if (useOcrIfEmpty) {
       errors.push('PDF appears to be scanned (no embedded text layer). For scanned PDFs, import rendered page images (.png/.jpg) for Tesseract OCR or provide a text-layer PDF.');
+    } else {
+      errors.push('PDF has no embedded text layer and OCR fallback is disabled.');
     }
   } else if (['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'].includes(ext)) {
     const langPath = resolveTessdataDir();
@@ -192,8 +194,13 @@ export async function importSongsFromFile(
       cachePath,
       gzip: false,
     });
-    const { data } = await worker.recognize(filePath);
-    await worker.terminate();
+    let data: Awaited<ReturnType<typeof worker.recognize>>['data'];
+    try {
+      const result = await worker.recognize(filePath);
+      data = result.data;
+    } finally {
+      await worker.terminate();
+    }
     const ocrText = (data.text || '').trim();
     if (ocrText) {
       rows = parsePlainTextSongbook(ocrText, path.basename(filePath), true, data.confidence);
