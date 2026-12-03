@@ -6,6 +6,7 @@ export class ObsService {
   private obs: OBSWebSocket;
   private config: ObsConfig;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private manualDisconnect = false;
   private listeners: Set<(cfg: ObsConfig) => void> = new Set();
 
   constructor() {
@@ -15,7 +16,7 @@ export class ObsService {
     this.obs.on('ConnectionClosed', () => {
       this.config.connected = false;
       this.emit();
-      if (this.config.autoConnect) {
+      if (this.config.autoConnect && !this.manualDisconnect) {
         this.scheduleReconnect();
       }
     });
@@ -79,6 +80,10 @@ export class ObsService {
   }
 
   public async connect(): Promise<{ ok: boolean; error?: string }> {
+    if (this.config.connected) {
+      return { ok: true };
+    }
+    this.manualDisconnect = false;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -88,7 +93,11 @@ export class ObsService {
       await this.obs.connect(url, this.config.password || undefined);
       this.config.connected = true;
       this.config.lastError = undefined;
-      await this.refreshScenes();
+      try {
+        await this.refreshScenes();
+      } catch {
+        // Keep live connection even if initial scene fetch fails
+      }
       this.emit();
       return { ok: true };
     } catch (err: unknown) {
@@ -101,6 +110,7 @@ export class ObsService {
   }
 
   public async disconnect(): Promise<void> {
+    this.manualDisconnect = true;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -115,7 +125,7 @@ export class ObsService {
   }
 
   private scheduleReconnect(): void {
-    if (this.reconnectTimer) return;
+    if (this.manualDisconnect || this.reconnectTimer) return;
     this.reconnectTimer = setTimeout(async () => {
       this.reconnectTimer = null;
       await this.connect();
