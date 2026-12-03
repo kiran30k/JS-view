@@ -65,6 +65,7 @@ The installer will be generated in `installer-out/JS-VIEW-Setup-1.0.0.exe`.
 
 ### Bible Module (Telugu & English KJV)
 - All 66 Old and New Testament books are pre-seeded with both English and Telugu book names.
+- Note: The upstream `te_ov.json` dataset contains one Hindi (Devanagari) verse at **Amos 7:1** (`root[29].chapters[6][0]`); `Nirmala UI` / `Mangal` Devanagari fallbacks are included in the font stack rather than altering Bible text silently.
 - Click **Import JSON** in the Bible module to load your authorized KJV or Telugu Bible JSON dataset into SQLite.
 - Search by reference (e.g., `Matthew 17:8`) or keyword, select single or multiple verses, and customize per-output styling.
 

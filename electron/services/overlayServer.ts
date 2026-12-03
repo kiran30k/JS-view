@@ -245,7 +245,7 @@ export class OverlayServer {
       height: 100vh;
       background: transparent !important;
       overflow: hidden;
-      font-family: 'Inter', 'Noto Sans Telugu', sans-serif;
+      font-family: 'Inter', 'Noto Sans Telugu', 'Nirmala UI', 'Mangal', sans-serif;
     }
     #stage {
       width: 100%;

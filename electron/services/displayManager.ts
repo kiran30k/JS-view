@@ -136,7 +136,7 @@ export class DisplayManager {
       }
     }
     const fallback: OutputStyle = {
-      fontFamily: 'Inter, Noto Sans Telugu, sans-serif',
+      fontFamily: "Inter, 'Noto Sans Telugu', 'Nirmala UI', Mangal, sans-serif",
       fontSize: 48,
       textColor: '#FFFFFF',
       accentColor: '#D4A853',
