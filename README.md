@@ -102,3 +102,7 @@ When running the web build on Vercel, `/api/obs-sync` requires:
   - `English + Telugu` (default) for mixed-language songbooks.
   - `Telugu only` for pure Telugu songbook scans (higher accuracy on Telugu conjuncts).
 - OCR-imported songs are flagged as `Awaiting OCR Review` and must be proofread before saving or projecting.
+
+### Release Notes
+- **`v1.0.0-rc3`**: First good build of the `rc2`/`rc3` line; includes the OBS overlay script fix (`be40570`), animation tokens/runtime tests, and the Telugu-only OCR language option.
+- **`v1.0.0-rc2` (superseded)**: Has a broken desktop OBS overlay at `http://127.0.0.1:3948/overlay/obs` due to a template-literal regex escaping bug introduced in `d4aefd6` and fixed in `be40570`. Use `v1.0.0-rc3` instead.
