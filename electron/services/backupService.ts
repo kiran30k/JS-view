@@ -260,20 +260,41 @@ export function createFullBackup(destZipPath: string): { ok: boolean; path: stri
   return { ok: true, path: destZipPath, sizeBytes: stat.size };
 }
 
-export async function createFullBackupAsync(destZipPath: string): Promise<{ ok: boolean; path: string; sizeBytes: number }> {
-  flushDatabase();
-  const dbPath = getDbPath();
-  const manifest = JSON.stringify(
-    {
-      app: 'JS VIEW',
-      version: typeof app?.getVersion === 'function' ? app.getVersion() : '1.0.0',
-      createdAt: new Date().toISOString(),
-    },
-    null,
-    2
-  );
-  const sizeBytes = await writeStreamingZip(destZipPath, dbPath, 'jsview.sqlite', manifest);
-  return { ok: true, path: destZipPath, sizeBytes };
+let backupQueue: Promise<unknown> = Promise.resolve();
+
+export function createFullBackupAsync(destZipPath: string): Promise<{ ok: boolean; path: string; sizeBytes: number }> {
+  const run = async () => {
+    flushDatabase();
+    const dbPath = getDbPath();
+    const snapshotDbPath = `${destZipPath}.sqlite.tmp`;
+    const manifest = JSON.stringify(
+      {
+        app: 'JS VIEW',
+        version: typeof app?.getVersion === 'function' ? app.getVersion() : '1.0.0',
+        createdAt: new Date().toISOString(),
+      },
+      null,
+      2
+    );
+    try {
+      // Copy to an isolated temp snapshot so jsview.sqlite is only read for a few milliseconds
+      // instead of staying open during the entire async deflate stream.
+      await fs.promises.copyFile(dbPath, snapshotDbPath);
+      const sizeBytes = await writeStreamingZip(destZipPath, snapshotDbPath, 'jsview.sqlite', manifest);
+      return { ok: true, path: destZipPath, sizeBytes };
+    } finally {
+      if (fs.existsSync(snapshotDbPath)) {
+        try {
+          await fs.promises.unlink(snapshotDbPath);
+        } catch {
+          // ignore cleanup error
+        }
+      }
+    }
+  };
+  const next = backupQueue.then(run, run);
+  backupQueue = next.catch(() => {});
+  return next;
 }
 
 async function validateBackupBytes(data: Buffer): Promise<{ ok: boolean; error?: string }> {

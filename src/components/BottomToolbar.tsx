@@ -49,6 +49,15 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
           >
             {id === 'obs' ? <Radio className="w-3.5 h-3.5" /> : <Monitor className="w-3.5 h-3.5" />}
             {outputs[id].label}
+            {outputs[id].isPaused && (
+              <span
+                data-testid={`toolbar-paused-${id}`}
+                title={`${outputs[id].label} is paused`}
+                className="ml-0.5 px-1 py-0.2 rounded bg-amber-500/25 text-amber-300 text-[9px] font-bold"
+              >
+                PAUSED
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -109,13 +118,14 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
 
         <button
           onClick={() => onControl('pause')}
+          title={active.isPaused ? `${active.label} is paused — click to resume` : `Pause ${active.label} output`}
           className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border ${
             active.isPaused
               ? 'bg-amber-600 text-white border-amber-500'
               : 'bg-[#161F30] hover:bg-[#1E293B] border-[#232F46] text-slate-200'
           }`}
         >
-          <Pause className="w-3.5 h-3.5" /> Pause
+          <Pause className="w-3.5 h-3.5" /> {active.isPaused ? 'Paused' : 'Pause'}
         </button>
       </div>
 

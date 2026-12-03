@@ -22,6 +22,7 @@ export class DisplayManager {
   private projectorWindows: Partial<Record<'projector1' | 'projector2', BrowserWindow>> = {};
   private identifyWindows: BrowserWindow[] = [];
   private identifyTimer: NodeJS.Timeout | null = null;
+  private resumeTimer: NodeJS.Timeout | null = null;
   private fallenBackOutputs: Set<'projector1' | 'projector2'> = new Set();
   private lastTopologyNotice: string | null = null;
   private listeners: Set<StateListener> = new Set();
@@ -530,6 +531,24 @@ export class DisplayManager {
     this.emit();
   }
 
+  public handleSystemResume(delayedRecheckMs = 1200): void {
+    logLine('INFO', 'display', 'System power resume detected; rechecking display topology');
+    this.handleDisplayTopologyChange();
+    if (this.resumeTimer) {
+      clearTimeout(this.resumeTimer);
+      this.resumeTimer = null;
+    }
+    if (delayedRecheckMs > 0) {
+      this.resumeTimer = setTimeout(() => {
+        this.resumeTimer = null;
+        this.handleDisplayTopologyChange();
+      }, delayedRecheckMs);
+      if (typeof this.resumeTimer.unref === 'function') {
+        this.resumeTimer.unref();
+      }
+    }
+  }
+
   public closeIdentifyWindows(): void {
     if (this.identifyTimer) {
       clearTimeout(this.identifyTimer);
@@ -627,6 +646,10 @@ export class DisplayManager {
   }
 
   public closeAllProjectors(): void {
+    if (this.resumeTimer) {
+      clearTimeout(this.resumeTimer);
+      this.resumeTimer = null;
+    }
     this.closeIdentifyWindows();
     this.closeProjectorWindow('projector1');
     this.closeProjectorWindow('projector2');

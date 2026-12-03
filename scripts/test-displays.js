@@ -159,6 +159,48 @@ const { DisplayManager } = require('../dist-electron/services/displayManager');
       'Test pattern should not leak onto OBS output'
     );
 
+    // 6. Sleep/wake (powerMonitor resume) recovery tests
+    const winCountBeforeResume = createdWindows.length;
+    let setBoundsCalls = 0;
+    const origSetBounds = proj1Win.setBounds.bind(proj1Win);
+    proj1Win.setBounds = (b) => {
+      setBoundsCalls += 1;
+      origSetBounds(b);
+    };
+
+    // 6a. Resume with no display changes -> zero setBounds calls, zero duplicate windows
+    dm.handleSystemResume(25);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.strictEqual(setBoundsCalls, 0, 'Resume with unchanged displays must not disrupt active projector');
+    assert.strictEqual(createdWindows.length, winCountBeforeResume, 'Resume must not open duplicate windows');
+
+    // 6b. Resume with changed resolution on secondary display -> projector bounds updated
+    secondaryDisplay.bounds = { x: 1920, y: 0, width: 1280, height: 720 };
+    dm.handleSystemResume(25);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepStrictEqual(proj1Win.getBounds(), { x: 1920, y: 0, width: 1280, height: 720 });
+
+    // 6c. Resume after display disappears -> moves to primary, monitorId preserved
+    activeDisplays = [primaryDisplay];
+    dm.handleSystemResume(25);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepStrictEqual(proj1Win.getBounds(), primaryDisplay.bounds);
+    assert.strictEqual(dm.getState().outputs.projector1.monitorId, '2');
+
+    // 6d. Resume with delayed display reconnect (reappears after 30ms before delayed recheck fires at 60ms)
+    dm.handleSystemResume(60);
+    await new Promise((r) => setTimeout(r, 25));
+    activeDisplays = [primaryDisplay, secondaryDisplay];
+    await new Promise((r) => setTimeout(r, 80));
+    assert.deepStrictEqual(proj1Win.getBounds(), secondaryDisplay.bounds);
+
+    // 6e. Repeated rapid resume events -> coalesced cleanly without duplicate windows or errors
+    for (let i = 0; i < 5; i++) {
+      dm.handleSystemResume(30);
+    }
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(createdWindows.length, winCountBeforeResume, 'Repeated resumes must not create duplicate windows');
+
     dm.closeAllProjectors();
     console.log('test-displays.js passed');
   } finally {

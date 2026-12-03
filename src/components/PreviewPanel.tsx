@@ -41,7 +41,10 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
           </div>
           <div className="flex items-center gap-1">
             {out.isPaused && (
-              <span className="px-1.5 py-0.5 text-[9px] rounded bg-amber-500/20 text-amber-300 flex items-center gap-0.5">
+              <span
+                data-testid={`paused-badge-${id}`}
+                className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-500/20 text-amber-300 flex items-center gap-0.5"
+              >
                 <Pause className="w-2.5 h-2.5" /> PAUSED
               </span>
             )}

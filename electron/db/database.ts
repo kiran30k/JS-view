@@ -74,8 +74,24 @@ export class DbWrapper {
     const data = this.sqlDb.export();
     const tmpPath = `${this.filePath}.tmp`;
     fs.writeFileSync(tmpPath, Buffer.from(data));
-    fs.renameSync(tmpPath, this.filePath);
-    this.dirty = false;
+    // Retry briefly on Windows if a concurrent reader (e.g. antivirus or backup snapshot copy) holds a transient handle
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        fs.renameSync(tmpPath, this.filePath);
+        this.dirty = false;
+        return;
+      } catch (err: unknown) {
+        lastErr = err;
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') {
+          break;
+        }
+        const waitBuf = new Int32Array(new SharedArrayBuffer(4));
+        Atomics.wait(waitBuf, 0, 0, 20 * (attempt + 1));
+      }
+    }
+    throw lastErr;
   }
 
   public flush(): void {
@@ -117,19 +133,37 @@ export class DbWrapper {
 
   public transaction<T>(fn: () => T): () => T {
     return () => {
-      this.inTransaction = true;
-      this.sqlDb.exec('BEGIN TRANSACTION');
-      try {
-        const res = fn();
-        this.sqlDb.exec('COMMIT');
-        this.inTransaction = false;
-        this.persist(true);
-        return res;
-      } catch (err) {
-        this.sqlDb.exec('ROLLBACK');
-        this.inTransaction = false;
-        throw err;
+      if (this.inTransaction) {
+        return fn();
       }
+      let txActive = false;
+      let committed = false;
+      let result!: T;
+      this.inTransaction = true;
+      try {
+        this.sqlDb.exec('BEGIN TRANSACTION');
+        txActive = true;
+        result = fn();
+        this.sqlDb.exec('COMMIT');
+        txActive = false;
+        committed = true;
+        this.dirty = true;
+      } catch (err) {
+        if (txActive) {
+          try {
+            this.sqlDb.exec('ROLLBACK');
+          } catch {
+            // SQLite may have already rolled back automatically on constraint/abort; preserve original error
+          }
+        }
+        throw err;
+      } finally {
+        this.inTransaction = false;
+      }
+      if (committed) {
+        this.persist(true);
+      }
+      return result;
     };
   }
 

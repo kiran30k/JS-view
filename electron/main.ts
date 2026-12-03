@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, screen, shell } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
@@ -709,9 +709,20 @@ if (!gotTheLock) {
       }
     });
 
-    screen.on('display-added', () => displayManager.handleDisplayTopologyChange());
-    screen.on('display-removed', () => displayManager.handleDisplayTopologyChange());
-    screen.on('display-metrics-changed', () => displayManager.handleDisplayTopologyChange());
+    const onDisplayChange = () => displayManager.handleDisplayTopologyChange();
+    const onPowerResume = () => displayManager.handleSystemResume();
+    screen.on('display-added', onDisplayChange);
+    screen.on('display-removed', onDisplayChange);
+    screen.on('display-metrics-changed', onDisplayChange);
+    powerMonitor.on('resume', onPowerResume);
+
+    app.once('will-quit', () => {
+      screen.removeListener('display-added', onDisplayChange);
+      screen.removeListener('display-removed', onDisplayChange);
+      screen.removeListener('display-metrics-changed', onDisplayChange);
+      powerMonitor.removeListener('resume', onPowerResume);
+      displayManager?.closeAllProjectors();
+    });
 
     registerIpcHandlers();
     createSplashWindow();
