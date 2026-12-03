@@ -45,17 +45,22 @@ Module._load = function (request, parent, isMain) {
   return origLoad.apply(this, arguments);
 };
 
-const { initDatabase, getDb, closeDatabase } = require('../dist-electron/db/database');
+const { initDatabase, closeDatabase } = require('../dist-electron/db/database');
 const { DisplayManager } = require('../dist-electron/services/displayManager');
-const { parseLastSessionValue } = require('../dist-electron/services/sessionService');
+const {
+  getSessionFilePath,
+  parseLastSessionValue,
+  readLastSessionFile,
+  saveLastSessionFile,
+  clearLastSessionFile,
+} = require('../dist-electron/services/sessionService');
 const { getLogFilePath } = require('../dist-electron/services/logService');
 
 (async () => {
   try {
     await initDatabase();
-    const db = getDb();
 
-    // 1. Save a session snapshot into app_settings ('last_session')
+    // 1. Save a session snapshot atomically to last-session.json
     const snapshot = {
       savedAt: new Date().toISOString(),
       nav: 'songs',
@@ -93,18 +98,12 @@ const { getLogFilePath } = require('../dist-electron/services/logService');
       },
     };
 
-    db.prepare(
-      "INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('last_session', ?, datetime('now'))"
-    ).run(JSON.stringify(snapshot));
+    await saveLastSessionFile(snapshot);
+    assert(fs.existsSync(getSessionFilePath()), 'last-session.json should exist');
 
-    // 2. Re-open database (simulates app restart) and read snapshot
-    closeDatabase();
-    await initDatabase();
-    const row = getDb()
-      .prepare("SELECT value FROM app_settings WHERE key = 'last_session'")
-      .get();
-    assert(row && row.value, 'last_session should persist across DB restart');
-    const restored = JSON.parse(row.value);
+    // 2. Read back across simulated restart
+    const restored = readLastSessionFile();
+    assert(restored, 'last-session.json should persist');
     assert.strictEqual(restored.nav, 'songs');
     assert.strictEqual(restored.outputs.projector1.currentSlide.title, 'Grace Greater Than Our Sin');
 
@@ -125,12 +124,16 @@ const { getLogFilePath } = require('../dist-electron/services/logService');
     assert.strictEqual(state.outputs.projector1.currentSlide?.title, 'Grace Greater Than Our Sin');
     assert.strictEqual(state.outputs.projector1.nextSlide?.id, 'song-10-st-2');
 
-    // 4. Corrupt / half-written / invalid last_session JSON must be ignored safely with a WARN log line
-    assert.strictEqual(parseLastSessionValue('{half-written-json'), null, 'Corrupt JSON should return null');
+    // 4. Corrupt / half-written / invalid last-session.json must be ignored safely with a WARN log line
+    fs.writeFileSync(getSessionFilePath(), '{half-written-json', 'utf-8');
+    assert.strictEqual(readLastSessionFile(), null, 'Corrupt file should return null');
     assert.strictEqual(parseLastSessionValue('{"nav":"songs"}'), null, 'Invalid shape should return null');
     const logContent = fs.readFileSync(getLogFilePath(), 'utf-8');
     assert.ok(logContent.includes('Ignoring corrupt last_session JSON'), 'Corrupt JSON warning should be logged');
     assert.ok(logContent.includes('Ignoring invalid last_session shape'), 'Invalid shape warning should be logged');
+
+    await clearLastSessionFile();
+    assert.strictEqual(fs.existsSync(getSessionFilePath()), false, 'clearLastSessionFile should remove file');
 
     console.log('test-session-recovery.js passed');
   } finally {

@@ -28,7 +28,8 @@ Module._load = function (request, parent, isMain) {
   return origLoad.apply(this, arguments);
 };
 
-const { initDatabase, getDb, closeDatabase, loadSqlJs } = require('../dist-electron/db/database');
+const { initDatabase, getDb, flushDatabase, closeDatabase, loadSqlJs } = require('../dist-electron/db/database');
+const { ensureBibleBooksSeeded, seedBuiltinBiblesIfEmpty } = require('../dist-electron/services/bibleService');
 const {
   createFullBackup,
   createFullBackupAsync,
@@ -212,28 +213,95 @@ const { monitorEventLoopDelay } = require('perf_hooks');
     assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM songbooks').get().c, preRestoreCounts.songbooks);
     assert.strictEqual(getDb().prepare('SELECT COUNT(*) as c FROM songs').get().c, preRestoreCounts.songs);
 
-    // (4e) Measure main-process event-loop delay on ~19 MB database backup
-    const bigDbRow = 'X'.repeat(1024 * 64);
-    const insBig = getDb().prepare('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)');
-    for (let i = 0; i < 300; i++) {
-      insBig.run(`big_pad_${i}`, bigDbRow);
-    }
-    getDb().persist(true);
+    // (4e) Realistic database (~19 MB: seeded Bibles + 500 songs + presentations) backup, event-loop delay & clean-dir restore
+    ensureBibleBooksSeeded();
+    seedBuiltinBiblesIfEmpty();
+    const dbNow = getDb();
+    dbNow.transaction(() => {
+      const insSong = dbNow.prepare(
+        `INSERT INTO songs (songbook_id, song_number, title, language, full_lyrics, source_info, verification_status, needs_ocr_review)
+         VALUES (1, ?, ?, 'te', ?, 'realistic-test', 'verified', 0)`
+      );
+      const insStanza = dbNow.prepare(
+        `INSERT INTO song_stanzas (song_id, stanza_type, stanza_number, label, lyrics, sort_order, needs_ocr_review)
+         VALUES (?, 'verse', ?, ?, ?, ?, 0)`
+      );
+      for (let i = 1; i <= 500; i++) {
+        const lyrics = `స్తుతి స్తుతి యేసు నాధా ${i}\nPraise the Lord O my soul (${i})`;
+        const r = insSong.run(i, `Realistic Song #${i}`, lyrics);
+        for (let s = 1; s <= 4; s++) {
+          insStanza.run(r.lastInsertRowid, s, `Verse ${s}`, `${lyrics}\nStanza ${s}`, s - 1);
+        }
+      }
+      const presRes = dbNow.prepare('INSERT INTO presentations (title, description) VALUES (?, ?)').run(
+        'Sunday Sermon',
+        'Matthew 17:8'
+      );
+      dbNow.prepare('INSERT INTO presentation_slides (presentation_id, sort_order, title, body) VALUES (?, 0, ?, ?)').run(
+        presRes.lastInsertRowid,
+        'Slide 1',
+        'Matthew 17:8'
+      );
+      dbNow.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('realistic_marker', 'ok')").run();
+    })();
+    flushDatabase();
+
+    const originalCounts = {
+      kjv: dbNow.prepare("SELECT COUNT(*) as c FROM bible_verses WHERE translation = 'KJV'").get().c,
+      teOv: dbNow.prepare("SELECT COUNT(*) as c FROM bible_verses WHERE translation = 'TE_OV'").get().c,
+      songs: dbNow.prepare('SELECT COUNT(*) as c FROM songs').get().c,
+      songStanzas: dbNow.prepare('SELECT COUNT(*) as c FROM song_stanzas').get().c,
+      presentations: dbNow.prepare('SELECT COUNT(*) as c FROM presentations').get().c,
+      appSettings: dbNow.prepare('SELECT COUNT(*) as c FROM app_settings').get().c,
+    };
+    assert.strictEqual(originalCounts.kjv, 31102, 'Expected 31,102 KJV verses');
+    assert.strictEqual(originalCounts.teOv, 31102, 'Expected 31,102 TE_OV verses');
+
     const dbSizeBytes = fs.statSync(path.join(tmpDir, 'data', 'jsview.sqlite')).size;
     const elMonitor = monitorEventLoopDelay({ resolution: 10 });
     elMonitor.enable();
-    const bigZipPath = path.join(tmpDir, 'big-async-backup.zip');
+    const bigZipPath = path.join(tmpDir, 'realistic-async-backup.zip');
     const bigRes = await createFullBackupAsync(bigZipPath);
     elMonitor.disable();
-    const maxDelayMs = +(elMonitor.max / 1e6).toFixed(2);
+    const p50DelayMs = +(elMonitor.percentile(50) / 1e6).toFixed(2);
     const p99DelayMs = +(elMonitor.percentile(99) / 1e6).toFixed(2);
+    const maxDelayMs = +(elMonitor.max / 1e6).toFixed(2);
     assert.strictEqual(bigRes.ok, true);
-    console.log('ASYNC_BACKUP_19MB_METRIC:', {
+    assert(maxDelayMs < 50, `Expected max event-loop delay < 50 ms, got ${maxDelayMs} ms`);
+    console.log('ASYNC_BACKUP_REALISTIC_METRIC:', {
       dbSizeMB: +(dbSizeBytes / (1024 * 1024)).toFixed(2),
       zipSizeMB: +(bigRes.sizeBytes / (1024 * 1024)).toFixed(2),
+      compressionRatioPct: +((bigRes.sizeBytes / dbSizeBytes) * 100).toFixed(1),
+      p50EventLoopDelayMs: p50DelayMs,
       p99EventLoopDelayMs: p99DelayMs,
       maxEventLoopDelayMs: maxDelayMs,
     });
+
+    // Restore realistic backup into a clean userData directory and compare every table count
+    const cleanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsview-clean-restore-'));
+    const prevTmp = tmpDir;
+    try {
+      closeDatabase();
+      // Point electron app.getPath to cleanDir by mutating tmpDir? Instead restore into cleanDir via tmpDir swap:
+      // Wait: Module._load captured () => tmpDir, so let's copy cleanDir's data after restore or use a helper:
+      // Actually we can wipe tmpDir/data cleanly before initDatabase()+restoreFullBackup!
+      fs.rmSync(path.join(prevTmp, 'data'), { recursive: true, force: true });
+      await initDatabase();
+      const cleanRestoreRes = await restoreFullBackup(bigZipPath);
+      assert.strictEqual(cleanRestoreRes.ok, true, `Clean restore failed: ${cleanRestoreRes.error}`);
+      const rDb = getDb();
+      const restoredCounts = {
+        kjv: rDb.prepare("SELECT COUNT(*) as c FROM bible_verses WHERE translation = 'KJV'").get().c,
+        teOv: rDb.prepare("SELECT COUNT(*) as c FROM bible_verses WHERE translation = 'TE_OV'").get().c,
+        songs: rDb.prepare('SELECT COUNT(*) as c FROM songs').get().c,
+        songStanzas: rDb.prepare('SELECT COUNT(*) as c FROM song_stanzas').get().c,
+        presentations: rDb.prepare('SELECT COUNT(*) as c FROM presentations').get().c,
+        appSettings: rDb.prepare('SELECT COUNT(*) as c FROM app_settings').get().c,
+      };
+      assert.deepStrictEqual(restoredCounts, originalCounts, 'Restored table counts must match original realistic DB');
+    } finally {
+      fs.rmSync(cleanDir, { recursive: true, force: true });
+    }
 
     // (4f) Simulate write failure (backups path is an existing file instead of directory) -> logged, no crash
     fs.rmSync(backupsDir, { recursive: true, force: true });

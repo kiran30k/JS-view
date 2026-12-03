@@ -27,7 +27,7 @@ import {
   runAutoBackupOnQuit,
 } from './services/backupService';
 import { exportDiagnosticsZip, installProcessErrorHandlers, logLine } from './services/logService';
-import { parseLastSessionValue } from './services/sessionService';
+import { clearLastSessionFile, readLastSessionFile, saveLastSessionFile } from './services/sessionService';
 import type { BibleTranslation, OutputId, OutputStyle, SongStanza, SyncMode } from './types/jsview';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -555,28 +555,9 @@ function registerIpcHandlers(): void {
     }
     return { ok: true };
   });
-  ipcMain.handle('session:getLast', () => {
-    try {
-      const row = getDb().prepare("SELECT value FROM app_settings WHERE key = 'last_session'").get() as
-        | { value: string }
-        | undefined;
-      return parseLastSessionValue(row?.value);
-    } catch (err) {
-      logLine('WARN', 'session', 'Failed to query last_session from app_settings', err);
-      return null;
-    }
-  });
-  ipcMain.handle('session:save', (_e, snapshot: unknown) => {
-    getDb()
-      .prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('last_session', ?, datetime('now'))")
-      .run(JSON.stringify(snapshot));
-    flushDatabase();
-    return { ok: true };
-  });
-  ipcMain.handle('session:clear', () => {
-    getDb().prepare("DELETE FROM app_settings WHERE key = 'last_session'").run();
-    return { ok: true };
-  });
+  ipcMain.handle('session:getLast', () => readLastSessionFile());
+  ipcMain.handle('session:save', (_e, snapshot: unknown) => saveLastSessionFile(snapshot));
+  ipcMain.handle('session:clear', () => clearLastSessionFile());
   ipcMain.handle(
     'session:restoreOutput',
     (_e, outputId: OutputId, slide: unknown, queue: unknown[], index: number) => {
