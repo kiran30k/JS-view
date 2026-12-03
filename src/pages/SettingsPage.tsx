@@ -242,7 +242,14 @@ export const SettingsPage: React.FC = () => {
             </label>
 
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">Projector Slide Transition</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] text-slate-400">Projector Slide Transition</label>
+                {isWebRuntime() && (
+                  <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
+                    Desktop app only
+                  </span>
+                )}
+              </div>
               <select
                 value={anim.projectorTransition}
                 onChange={(e) => updateAnimations({ projectorTransition: e.target.value as ProjectorTransitionType })}
