@@ -215,12 +215,31 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
               <div className="flex-1 space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
-                      Room Name (use a long, random ID)
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[11px] text-slate-400">
+                        Room Name (16+ chars, random)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+                          const bytes = new Uint8Array(24);
+                          crypto.getRandomValues(bytes);
+                          let id = '';
+                          for (let i = 0; i < bytes.length; i++) {
+                            id += alphabet[bytes[i] & 63];
+                          }
+                          setObsRoom(id);
+                          localStorage.setItem('jsview:obsRoom', JSON.stringify(id));
+                        }}
+                        className="text-[11px] text-amber-400 hover:text-amber-300 font-semibold"
+                      >
+                        Generate random room ID
+                      </button>
+                    </div>
                     <input
                       value={obsRoom}
-                      placeholder="e.g. a9f3k8x2m7q4p1z6"
+                      placeholder="e.g. a9f3k8x2m7q4p1z6r8t2w5y9"
                       onChange={(e) => {
                         const v = e.target.value.replace(/[^a-zA-Z0-9_-]/g, '');
                         setObsRoom(v);
@@ -244,6 +263,9 @@ export const ObsSettingsPage: React.FC<ObsSettingsPageProps> = ({ obsConfig, obs
                       }}
                       className="w-full bg-[#0B0F17] border border-[#232F46] rounded-lg px-3 py-2 text-xs text-white"
                     />
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Never put the token in the OBS browser-source URL; it is only used for sending updates.
+                    </p>
                   </div>
                 </div>
                 <div>

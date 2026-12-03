@@ -14,16 +14,6 @@ function getQueryParam(name: string): string {
   return searchParams.get(name) || '';
 }
 
-function getStoredToken(): string {
-  const fromUrl = getQueryParam('token');
-  if (fromUrl) return fromUrl;
-  try {
-    return JSON.parse(localStorage.getItem('jsview:obsSyncToken') || '""') || '';
-  } catch {
-    return '';
-  }
-}
-
 export const ObsOverlayWindow: React.FC = () => {
   const [state, setState] = useState<OutputState | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
@@ -50,18 +40,14 @@ export const ObsOverlayWindow: React.FC = () => {
     let timer: number | undefined;
     if (window.location.protocol.startsWith('http')) {
       const room = getQueryParam('room').replace(/[^a-zA-Z0-9_-]/g, '');
-      const token = getStoredToken();
       const syncUrl = getObsSyncUrl(getQueryParam('syncUrl'));
       if (!room) {
         setSyncStatus('Waiting for room…');
       } else if (syncUrl) {
         const poll = async () => {
           try {
-            const headers: Record<string, string> = {};
-            if (token) headers.Authorization = `Bearer ${token}`;
             const res = await fetch(`${syncUrl}?room=${encodeURIComponent(room)}`, {
               cache: 'no-store',
-              headers,
             });
             if (res.ok) {
               setSyncStatus(null);

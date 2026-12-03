@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+
 export interface ObsSyncStore {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
@@ -5,15 +7,13 @@ export interface ObsSyncStore {
 
 const MAX_BODY_BYTES = 64 * 1024;
 const ROOM_TTL_SECONDS = 24 * 60 * 60; // 24 hours
+const MIN_ROOM_LENGTH = 16;
 const memoryStore = new Map<string, string>();
 
 function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
+  const digestA = crypto.createHash('sha256').update(a).digest();
+  const digestB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(digestA, digestB);
 }
 
 function getCorsHeaders(req: Request): Record<string, string> {
@@ -130,9 +130,12 @@ export function createObsSyncHandler(storeOverride?: ObsSyncStore) {
     }
 
     const room = getRoom(req);
-    if (!room) {
+    if (!room || room.length < MIN_ROOM_LENGTH) {
       return new Response(
-        JSON.stringify({ ok: false, error: 'Missing room parameter. Configure a long, random room ID.' }),
+        JSON.stringify({
+          ok: false,
+          error: `Invalid or missing room parameter. Room ID must be at least ${MIN_ROOM_LENGTH} characters ([a-zA-Z0-9_-]).`,
+        }),
         { status: 400, headers }
       );
     }

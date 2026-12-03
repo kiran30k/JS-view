@@ -203,8 +203,10 @@ async function testVercelObsSync() {
     };
     const handler = createObsSyncHandler(fakeStore);
 
+    const validRoom = 'smoke_room_123456';
+
     // 405 on unsupported method
-    let r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'PUT' }));
+    let r = await handler(new Request(`https://x.test/api/obs-sync?room=${validRoom}`, { method: 'PUT' }));
     assert.strictEqual(r.status, 405);
 
     // 400 missing room + CORS checks
@@ -217,11 +219,23 @@ async function testVercelObsSync() {
     assert.strictEqual(r.status, 400);
     assert.strictEqual(r.headers.get('access-control-allow-origin'), 'https://x.test');
 
+    // 400 short room (< 16 chars) on both GET and POST
+    r = await handler(new Request('https://x.test/api/obs-sync?room=short123', { method: 'GET' }));
+    assert.strictEqual(r.status, 400);
+    r = await handler(
+      new Request('https://x.test/api/obs-sync?room=short123', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer smoke-secret-token', 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+    );
+    assert.strictEqual(r.status, 400);
+
     // Localhost allowed in non-production
     process.env.NODE_ENV = 'development';
     delete process.env.OBS_SYNC_ALLOW_LOCAL_ORIGINS;
     r = await handler(
-      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+      new Request(`https://x.test/api/obs-sync?room=${validRoom}`, {
         method: 'OPTIONS',
         headers: { Origin: 'http://127.0.0.1:5173' },
       })
@@ -233,7 +247,7 @@ async function testVercelObsSync() {
     process.env.NODE_ENV = 'production';
     process.env.OBS_SYNC_ALLOWED_ORIGIN = 'https://custom.example';
     r = await handler(
-      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+      new Request(`https://x.test/api/obs-sync?room=${validRoom}`, {
         method: 'OPTIONS',
         headers: { Origin: 'http://127.0.0.1:5173' },
       })
@@ -242,7 +256,7 @@ async function testVercelObsSync() {
     assert.notStrictEqual(r.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
 
     r = await handler(
-      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+      new Request(`https://x.test/api/obs-sync?room=${validRoom}`, {
         method: 'OPTIONS',
         headers: { Origin: 'https://custom.example' },
       })
@@ -257,17 +271,17 @@ async function testVercelObsSync() {
     delete process.env.KV_REST_API_URL;
     delete process.env.KV_REST_API_TOKEN;
     delete process.env.OBS_SYNC_ALLOW_MEMORY;
-    r = await defaultGet(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'GET' }));
+    r = await defaultGet(new Request(`https://x.test/api/obs-sync?room=${validRoom}`, { method: 'GET' }));
     assert.strictEqual(r.status, 503);
 
     // POST without token must return 401 even when storage is unconfigured
     process.env.OBS_SYNC_TOKEN = 'smoke-secret-token';
-    r = await defaultPost(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'POST', body: '{}' }));
+    r = await defaultPost(new Request(`https://x.test/api/obs-sync?room=${validRoom}`, { method: 'POST', body: '{}' }));
     assert.strictEqual(r.status, 401);
 
     // POST with valid token and unconfigured storage returns 503
     r = await defaultPost(
-      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+      new Request(`https://x.test/api/obs-sync?room=${validRoom}`, {
         method: 'POST',
         headers: { Authorization: 'Bearer smoke-secret-token', 'Content-Type': 'application/json' },
         body: '{}',
@@ -277,18 +291,18 @@ async function testVercelObsSync() {
 
     // 503 no OBS_SYNC_TOKEN
     delete process.env.OBS_SYNC_TOKEN;
-    r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'POST', body: '{}' }));
+    r = await handler(new Request(`https://x.test/api/obs-sync?room=${validRoom}`, { method: 'POST', body: '{}' }));
     assert.strictEqual(r.status, 503);
 
     // 401 bad token
     process.env.OBS_SYNC_TOKEN = 'smoke-secret-token';
-    r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'POST', body: '{}' }));
+    r = await handler(new Request(`https://x.test/api/obs-sync?room=${validRoom}`, { method: 'POST', body: '{}' }));
     assert.strictEqual(r.status, 401);
 
     // 413 > 64KB
     const big = JSON.stringify({ pad: 'a'.repeat(70000) });
     r = await handler(
-      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+      new Request(`https://x.test/api/obs-sync?room=${validRoom}`, {
         method: 'POST',
         headers: { Authorization: 'Bearer smoke-secret-token', 'Content-Type': 'application/json' },
         body: big,
@@ -298,7 +312,7 @@ async function testVercelObsSync() {
 
     // 400 non-JSON
     r = await handler(
-      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+      new Request(`https://x.test/api/obs-sync?room=${validRoom}`, {
         method: 'POST',
         headers: { Authorization: 'Bearer smoke-secret-token', 'Content-Type': 'text/plain' },
         body: 'not-json',
@@ -308,7 +322,7 @@ async function testVercelObsSync() {
 
     // 200 valid POST + GET with 24h TTL
     r = await handler(
-      new Request('https://x.test/api/obs-sync?room=smoke12345', {
+      new Request(`https://x.test/api/obs-sync?room=${validRoom}`, {
         method: 'POST',
         headers: { Authorization: 'Bearer smoke-secret-token', 'Content-Type': 'application/json' },
         body: JSON.stringify({ obs: { isLive: true }, updatedAt: 999 }),
@@ -317,7 +331,7 @@ async function testVercelObsSync() {
     assert.strictEqual(r.status, 200);
     assert.strictEqual(lastTtl, 86400);
 
-    r = await handler(new Request('https://x.test/api/obs-sync?room=smoke12345', { method: 'GET' }));
+    r = await handler(new Request(`https://x.test/api/obs-sync?room=${validRoom}`, { method: 'GET' }));
     assert.strictEqual(r.status, 200);
     const body = await r.json();
     assert.strictEqual(body.updatedAt, 999);

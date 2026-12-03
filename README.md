@@ -76,8 +76,8 @@ The installer will be generated in `installer-out/JS-VIEW-Setup-1.0.0.exe`.
 ### Web Overlay Sync (`obs-sync`)
 When running the web build on Vercel, `/api/obs-sync` requires:
 1. **Upstash Redis** (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` / `KV_REST_API_TOKEN`) configured in Vercel.
-2. **`OBS_SYNC_TOKEN` environment variable** set in Vercel Project Settings (all `POST` requests without `Authorization: Bearer <OBS_SYNC_TOKEN>` are rejected, and bodies are limited to 64 KB of valid JSON).
-3. **Explicit Room Name**: there is no default room. In **OBS Settings**, set a long, random **Room Name** (alphanumeric/`_`/`-`) and the matching **Sync Token**, then use the generated `/overlay/obs?room=<room-id>` URL in OBS (see [DEPLOY.md](DEPLOY.md)).
+2. **`OBS_SYNC_TOKEN` environment variable** set in Vercel Project Settings (all `POST` requests without `Authorization: Bearer <OBS_SYNC_TOKEN>` are rejected, and bodies are limited to 64 KB of valid JSON). Never put the token in the OBS browser-source URL—`GET` requests do not require a token.
+3. **Explicit Room Name (16+ characters, `[a-zA-Z0-9_-]`)**: there is no default room, and room IDs shorter than 16 characters are rejected with `400`. In **OBS Settings**, click **Generate random room ID** (creates a 24-character ID) and enter the matching **Sync Token**, then use the generated `/overlay/obs?room=<room-id>` URL in OBS (see [DEPLOY.md](DEPLOY.md)).
 
 ### Keyboard Shortcuts
 - `Space` / `Right Arrow`: Next slide
