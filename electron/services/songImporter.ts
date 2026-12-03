@@ -138,7 +138,8 @@ export async function importSongsFromFile(
   const errors: string[] = [];
 
   if (ext === '.json') {
-    const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const content = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
+    const raw = JSON.parse(content);
     const list = Array.isArray(raw) ? raw : raw.songs || [];
     rows = list.map((item: Record<string, unknown>) => ({
       song_number: String(item.song_number ?? item.number ?? item.no ?? '').trim(),

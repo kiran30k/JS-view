@@ -143,6 +143,15 @@ Consider all the worlds`;
     const jsonRes = await importSongsFromFile(jsonPath, book.id, 'JSON Test');
     assert.strictEqual(jsonRes.imported, 1);
 
+    const bomJsonPath = path.join(tmpDir, 'songs-bom.json');
+    fs.writeFileSync(
+      bomJsonPath,
+      '\uFEFF' + JSON.stringify([{ song_number: '102', title: 'Great Is Thy Faithfulness', lyrics: 'Great is Thy faithfulness, O God my Father' }]),
+      'utf-8'
+    );
+    const bomJsonRes = await importSongsFromFile(bomJsonPath, book.id, 'JSON BOM Test');
+    assert.strictEqual(bomJsonRes.imported, 1);
+
     console.log('Task 3 importer tests PASSED:', { res1, res2, csvRes, jsonRes });
     closeDatabase();
   } finally {
