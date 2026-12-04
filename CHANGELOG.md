@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.1] - Pending
+- **Web vs. desktop build isolation & CI fix:** Web build (`npm run build:web`) now outputs to `dist-web/` (`vercel.json` `outputDirectory: "dist-web"`) instead of overwriting desktop `dist/`. Added desktop base-path (`./assets/`) assertions in `scripts/test-offline-fonts.js` and `npm run package:win`, and updated `.github/workflows/ci.yml` to run `npm run build:web` before the desktop build and Electron test suite.
+
 ## [1.0.0-rc8] - 2026-12-04
 
 ### Added / Changed in `1.0.0-rc8`

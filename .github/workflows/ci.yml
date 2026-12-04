@@ -27,14 +27,14 @@ jobs:
       - name: Typecheck electron
         run: npx tsc -p tsconfig.electron.json --noEmit
 
+      - name: Build web
+        run: npm run build:web
+
       - name: Build electron
         run: npm run build:electron
 
       - name: Build renderer
         run: npx vite build
-
-      - name: Build web
-        run: npm run build:web
 
       - name: Run smoke tests
         run: npm run test:smoke

@@ -154,7 +154,8 @@ class CdpClient {
   const distHtml = fs.readFileSync(distHtmlPath, 'utf-8');
   assert(!distHtml.includes('fonts.googleapis.com'), 'dist/index.html must not reference fonts.googleapis.com');
   assert(!distHtml.includes('fonts.gstatic.com'), 'dist/index.html must not reference fonts.gstatic.com');
-  assert(distHtml.includes('assets/fonts/fonts.css'), 'dist/index.html must reference local assets/fonts/fonts.css');
+  assert(distHtml.includes('./assets/fonts/fonts.css'), 'dist/index.html must reference relative ./assets/fonts/fonts.css');
+  assert(!/["']\/assets\//.test(distHtml), 'dist/index.html must not use absolute /assets/ web base');
 
   const expectedFonts = [
     'fonts.css',

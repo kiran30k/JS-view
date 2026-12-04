@@ -11,7 +11,7 @@
     "build:electron": "tsc -p tsconfig.electron.json",
     "build": "npm run build:renderer && npm run build:electron",
     "start": "npm run build && electron .",
-    "package:win": "npm run build && electron-builder --win --x64",
+    "package:win": "npm run build && node -e \"const h=require('fs').readFileSync('dist/index.html','utf8'); if(!h.includes('./assets/')||/[\\\"']\\/assets\\//.test(h)){throw new Error('Refusing to package web bundle from dist/index.html')}\" && electron-builder --win --x64",
     "rebuild": "echo No native rebuild needed",
     "test:smoke": "node scripts/smoke-test.js",
     "test": "node scripts/test-importer.js && node scripts/test-restore.js && node scripts/test-overlay.js && node scripts/test-obs.js && node scripts/test-bible-and-port.js && node scripts/test-ocr.js && node scripts/test-media-protocol.js && node scripts/test-animations.js && node scripts/test-transitions.js && node scripts/test-logging.js && node scripts/test-displays.js && node scripts/test-offline-fonts.js && node scripts/test-session-recovery.js && node scripts/test-db-race.js && node scripts/test-ui-layout.js"
