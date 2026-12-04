@@ -126,9 +126,9 @@ export function searchBible(translation: BibleTranslation, query: string): Bible
     const book = db
       .prepare(
         `SELECT book_number FROM bible_books
-         WHERE translation = ?
-           AND (LOWER(name) = ? OR LOWER(name) LIKE ? OR LOWER(name) LIKE ?)
+         WHERE (LOWER(name) = ? OR LOWER(name) LIKE ? OR LOWER(name) LIKE ?)
          ORDER BY
+           CASE WHEN translation = ? THEN 0 ELSE 1 END,
            CASE
              WHEN LOWER(name) = ? THEN 0
              WHEN LOWER(name) LIKE ? THEN 1
@@ -138,10 +138,10 @@ export function searchBible(translation: BibleTranslation, query: string): Bible
          LIMIT 1`
       )
       .get(
-        translation,
         bookQuery,
         `${bookQuery}%`,
         `% ${bookQuery}%`,
+        translation,
         bookQuery,
         `${bookQuery}%`
       ) as { book_number: number } | undefined;

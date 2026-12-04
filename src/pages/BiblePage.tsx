@@ -336,31 +336,35 @@ export const BiblePage: React.FC<BiblePageProps> = ({ selectedOutput, activeOutp
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex min-w-0 overflow-hidden">
         {/* Book List */}
-        <div className="w-40 md:w-56 border-r border-[#1E293B] overflow-y-auto bg-[#0E1420] p-2 space-y-0.5">
-          {books.map((b) => (
-            <button
-              key={b.id}
-              onClick={() => {
-                setQuery('');
-                setSelectedBook(b);
-                setChapter(1);
-              }}
-              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-telugu truncate ${
-                selectedBook?.book_number === b.book_number
-                  ? 'bg-[#9E3424] text-white font-semibold'
-                  : 'text-slate-300 hover:bg-[#161F30]'
-              }`}
-            >
-              {b.book_number}. {b.name}
-            </button>
-          ))}
+        <div className="w-36 md:w-44 lg:w-52 shrink-0 border-r border-[#1E293B] overflow-y-auto bg-[#0E1420] p-2 space-y-0.5">
+          {books.map((b) => {
+            const isSelected = selectedBook?.book_number === b.book_number;
+            return (
+              <button
+                key={b.id}
+                ref={isSelected ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                onClick={() => {
+                  setQuery('');
+                  setSelectedBook(b);
+                  setChapter(1);
+                }}
+                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-telugu truncate ${
+                  isSelected
+                    ? 'bg-[#9E3424] text-white font-semibold'
+                    : 'text-slate-300 hover:bg-[#161F30]'
+                }`}
+              >
+                {b.book_number}. {b.name}
+              </button>
+            );
+          })}
         </div>
 
         {/* Chapters */}
         {selectedBook && (
-          <div className="w-20 md:w-24 border-r border-[#1E293B] overflow-y-auto bg-[#0B0F17] p-2 grid grid-cols-2 gap-1 content-start">
+          <div className="w-20 md:w-24 shrink-0 border-r border-[#1E293B] overflow-y-auto bg-[#0B0F17] p-2 grid grid-cols-2 gap-1 content-start">
             {Array.from({ length: selectedBook.chapters_count }, (_, i) => i + 1).map((ch) => (
               <button
                 key={ch}
@@ -379,7 +383,7 @@ export const BiblePage: React.FC<BiblePageProps> = ({ selectedOutput, activeOutp
         )}
 
         {/* Verses */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-2">
+        <div className="flex-1 min-w-0 overflow-y-auto p-4 space-y-2">
           {selectedIds.length > 0 && (
             <div className="sticky top-0 z-10 bg-[#161F30] border border-amber-500/40 rounded-xl px-4 py-2 flex items-center justify-between">
               <span className="text-xs text-amber-300 font-semibold">{selectedIds.length} verse(s) selected</span>

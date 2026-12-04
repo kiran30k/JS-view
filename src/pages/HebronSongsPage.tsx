@@ -318,11 +318,11 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
                 />
               </div>
 
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <select
                   value={selectedBookId ?? ''}
                   onChange={(e) => setSelectedBookId(e.target.value ? Number(e.target.value) : undefined)}
-                  className="flex-1 bg-[#161F30] border border-[#232F46] rounded-lg px-2 py-1.5 text-[11px] text-slate-200"
+                  className="flex-1 min-w-0 bg-[#161F30] border border-[#232F46] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 truncate"
                 >
                   <option value="">All Collections</option>
                   {songbooks.map((sb) => (
@@ -334,7 +334,7 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
                 <select
                   value={langFilter}
                   onChange={(e) => setLangFilter(e.target.value)}
-                  className="w-24 bg-[#161F30] border border-[#232F46] rounded-lg px-2 py-1.5 text-[11px] text-slate-200"
+                  className="w-24 shrink-0 bg-[#161F30] border border-[#232F46] rounded-lg px-2 py-1.5 text-[11px] text-slate-200"
                 >
                   <option value="all">All Lang</option>
                   <option value="te">Telugu</option>
@@ -343,7 +343,7 @@ export const HebronSongsPage: React.FC<HebronSongsPageProps> = ({ selectedOutput
                 </select>
                 <button
                   onClick={() => setOnlyFavs(!onlyFavs)}
-                  className={`px-2 rounded-lg border ${onlyFavs ? 'bg-amber-500/20 border-amber-500 text-amber-300' : 'bg-[#161F30] border-[#232F46] text-slate-400'}`}
+                  className={`px-2 py-1.5 shrink-0 rounded-lg border ${onlyFavs ? 'bg-amber-500/20 border-amber-500 text-amber-300' : 'bg-[#161F30] border-[#232F46] text-slate-400'}`}
                   title="Filter Favourites"
                 >
                   <Star className="w-3.5 h-3.5" />

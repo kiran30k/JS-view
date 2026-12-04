@@ -78,8 +78,8 @@ function createMainWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1200,
-    minHeight: 740,
+    minWidth: 960,
+    minHeight: 600,
     show: false,
     backgroundColor: '#0B0F17',
     title: 'JS VIEW — Church Presentation & Live Streaming',
