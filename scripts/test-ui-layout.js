@@ -30,6 +30,7 @@ const SIZES = [
   { width: 1280, height: 720 },
   { width: 1100, height: 700 },
   { width: 1024, height: 640 },
+  { width: 960, height: 600 },
 ];
 
 const SCALES = [1, 1.25, 1.5];
