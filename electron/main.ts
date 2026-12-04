@@ -19,6 +19,7 @@ import {
   seedBuiltinBiblesIfEmpty,
 } from './services/bibleService';
 import {
+  cleanupStaleBackupTempFiles,
   createFullBackupAsync,
   getAutoBackupsDir,
   listAutoBackups,
@@ -651,6 +652,7 @@ if (!gotTheLock) {
     protocol.handle('jsview-media', (request) => handleMediaRequest(request));
 
     await initDatabase();
+    cleanupStaleBackupTempFiles();
     ensureBibleBooksSeeded();
     seedBuiltinBiblesIfEmpty();
 
@@ -724,6 +726,13 @@ if (!gotTheLock) {
       displayManager?.closeAllProjectors();
     });
 
+    if (process.env.JSVIEW_ENABLE_TEST_HOOKS === '1') {
+      ipcMain.handle('test:emitPowerResume', () => {
+        powerMonitor.emit('resume');
+        return { ok: true };
+      });
+    }
+
     registerIpcHandlers();
     createSplashWindow();
     createMainWindow();
@@ -748,6 +757,7 @@ app.on('before-quit', (e) => {
         // never crash on quit backup failure
       })
       .finally(() => {
+        cleanupStaleBackupTempFiles();
         flushDatabase();
         quitBackupDone = true;
         quitBackupInProgress = false;

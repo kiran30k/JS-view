@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { app } from 'electron';
 import { SCHEMA_SQL } from './schema';
+import { logLine } from '../services/logService';
 
 export interface RunResult {
   changes: number;
@@ -67,31 +68,47 @@ export class DbWrapper {
   private inTransaction = false;
   private persistTimer: NodeJS.Timeout | null = null;
   private dirty = false;
+  private writeChain: Promise<void> = Promise.resolve();
 
   constructor(private sqlDb: SqlJsDatabase, private filePath: string) {}
 
-  private writeAtomically(): void {
+  private writeAtomicallySync(): void {
     const data = this.sqlDb.export();
     const tmpPath = `${this.filePath}.tmp`;
     fs.writeFileSync(tmpPath, Buffer.from(data));
-    // Retry briefly on Windows if a concurrent reader (e.g. antivirus or backup snapshot copy) holds a transient handle
-    let lastErr: unknown;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        fs.renameSync(tmpPath, this.filePath);
-        this.dirty = false;
-        return;
-      } catch (err: unknown) {
-        lastErr = err;
-        const code = (err as NodeJS.ErrnoException)?.code;
-        if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') {
-          break;
+    fs.renameSync(tmpPath, this.filePath);
+    this.dirty = false;
+  }
+
+  public async writeAtomicallyAsync(): Promise<void> {
+    const run = async () => {
+      if (!this.dirty && fs.existsSync(this.filePath)) return;
+      const data = Buffer.from(this.sqlDb.export());
+      const tmpPath = `${this.filePath}.tmp`;
+      await fs.promises.writeFile(tmpPath, data);
+
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          await fs.promises.rename(tmpPath, this.filePath);
+          this.dirty = false;
+          return;
+        } catch (err: unknown) {
+          lastErr = err;
+          const code = (err as NodeJS.ErrnoException)?.code;
+          if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') {
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
         }
-        const waitBuf = new Int32Array(new SharedArrayBuffer(4));
-        Atomics.wait(waitBuf, 0, 0, 20 * (attempt + 1));
       }
-    }
-    throw lastErr;
+      logLine('ERROR', 'database', 'Failed to persist database after retries', lastErr);
+      throw lastErr;
+    };
+
+    const next = this.writeChain.then(run, run);
+    this.writeChain = next.catch(() => {});
+    return next;
   }
 
   public flush(): void {
@@ -100,7 +117,19 @@ export class DbWrapper {
       this.persistTimer = null;
     }
     if (this.dirty) {
-      this.writeAtomically();
+      this.writeAtomicallySync();
+    }
+  }
+
+  public async flushAsync(): Promise<void> {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
+    await this.writeChain;
+    if (this.dirty || !fs.existsSync(this.filePath)) {
+      this.dirty = true;
+      await this.writeAtomicallyAsync();
     }
   }
 
@@ -108,7 +137,11 @@ export class DbWrapper {
     if (this.inTransaction && !force) return;
     this.dirty = true;
     if (force) {
-      this.flush();
+      if (this.persistTimer) {
+        clearTimeout(this.persistTimer);
+        this.persistTimer = null;
+      }
+      void this.writeAtomicallyAsync().catch(() => {});
       return;
     }
     if (this.persistTimer) {
@@ -117,7 +150,7 @@ export class DbWrapper {
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
       if (!this.inTransaction && this.dirty) {
-        this.writeAtomically();
+        void this.writeAtomicallyAsync().catch(() => {});
       }
     }, 300);
   }
@@ -235,6 +268,12 @@ export function getDb(): DbWrapper {
 export function flushDatabase(): void {
   if (db) {
     db.flush();
+  }
+}
+
+export async function flushDatabaseAsync(): Promise<void> {
+  if (db) {
+    await db.flushAsync();
   }
 }
 

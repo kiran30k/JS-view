@@ -115,6 +115,10 @@ When running the web build on Vercel, `/api/obs-sync` requires:
 - OCR-imported songs are flagged as `Awaiting OCR Review` and must be proofread before saving or projecting.
 
 ### Release Notes
+- **`v1.0.0-rc6`**:
+  - **Database Transaction & Backup Concurrency Fix:** Fixes a startup race where saving a song or presentation while an automatic backup was running could wedge SQLite transactions (`cannot rollback - no transaction is active`). **Affected versions:** `v1.0.0-rc4` and `v1.0.0-rc5` (and any build with automatic backups). **Action for existing users:** Back up your database first (**Settings → Export Backup** or copy `%APPDATA%\js-view\backups`), then install `v1.0.0-rc6`.
+  - **Non-Blocking Retries & Snapshot Validation:** Async non-blocking rename retries, pre-snapshot delayed-write flushing, `PRAGMA integrity_check` before zipping, and startup cleanup of stale `.tmp` files.
+  - **Windows Sleep/Wake Recovery & UI:** Added `powerMonitor` `resume` display topology recovery, a `Settings → Export Diagnostics` hint on display recovery notices, and a `PAUSED` badge on paused output tabs in the bottom toolbar.
 - **`v1.0.0-rc5`**: Reliability & hardening release:
   - **Automatic Backups:** Daily and on-quit `.zip` backups keeping 1 newest backup per calendar day for the last 7 days plus up to 2 recent backups from the last 24 hours; async streaming compression avoids live-service stutter and scheduled backups skip when a projector or OBS overlay is live.
   - **Diagnostics Export & Logs:** Rotating redacted logs (`%APPDATA%\js-view\logs\jsview.log`) and **Export Diagnostics** `.zip` (never includes `jsview.sqlite` or songs).

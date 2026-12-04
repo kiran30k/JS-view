@@ -119,8 +119,10 @@ const { DisplayManager } = require('../dist-electron/services/displayManager');
       'Remembered monitorId must not be overwritten on disconnect'
     );
     assert(
-      notices[notices.length - 1] && notices[notices.length - 1].includes('disconnected'),
-      'Should emit disconnect notice'
+      notices[notices.length - 1] &&
+        notices[notices.length - 1].includes('disconnected') &&
+        notices[notices.length - 1].includes('Export Diagnostics'),
+      'Should emit disconnect notice with Export Diagnostics hint'
     );
 
     // 3. Simulate reconnecting secondary display

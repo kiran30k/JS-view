@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import type { Database as SqlJsDatabase } from 'sql.js';
-import { closeDatabase, flushDatabase, getDb, getDbPath, initDatabase, loadSqlJs } from '../db/database';
+import { closeDatabase, flushDatabase, flushDatabaseAsync, getDb, getDbPath, initDatabase, loadSqlJs } from '../db/database';
 import { logLine } from './logService';
 import type { AutoBackupEntry } from '../types/jsview';
 
@@ -261,12 +261,70 @@ export function createFullBackup(destZipPath: string): { ok: boolean; path: stri
 }
 
 let backupQueue: Promise<unknown> = Promise.resolve();
+const activeSnapshotTemps = new Set<string>();
+
+export function cleanupStaleBackupTempFiles(): void {
+  for (const tmp of Array.from(activeSnapshotTemps)) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {
+      // ignore
+    }
+    activeSnapshotTemps.delete(tmp);
+  }
+  try {
+    const dir = getAutoBackupsDir();
+    if (!fs.existsSync(dir)) return;
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.tmp')) continue;
+      const fullPath = path.join(dir, name);
+      try {
+        if (path.dirname(path.resolve(fullPath)) === path.resolve(dir) && fs.statSync(fullPath).isFile()) {
+          fs.unlinkSync(fullPath);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function copyAndValidateSnapshot(dbPath: string, snapshotDbPath: string): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await flushDatabaseAsync();
+    let copyErr: unknown;
+    let copied = false;
+    for (let c = 0; c < 3; c++) {
+      try {
+        await fs.promises.copyFile(dbPath, snapshotDbPath);
+        copied = true;
+        break;
+      } catch (err: unknown) {
+        copyErr = err;
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'ENOENT') throw err;
+        await new Promise((r) => setTimeout(r, 25 * (c + 1)));
+      }
+    }
+    if (!copied) throw copyErr;
+
+    const bytes = await fs.promises.readFile(snapshotDbPath);
+    const check = await validateBackupBytes(bytes);
+    if (check.ok) return;
+
+    logLine('WARN', 'backup', `Backup snapshot failed integrity check (attempt ${attempt + 1}): ${check.error}`);
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  throw new Error('Backup snapshot failed integrity check after retry');
+}
 
 export function createFullBackupAsync(destZipPath: string): Promise<{ ok: boolean; path: string; sizeBytes: number }> {
   const run = async () => {
-    flushDatabase();
     const dbPath = getDbPath();
     const snapshotDbPath = `${destZipPath}.sqlite.tmp`;
+    activeSnapshotTemps.add(snapshotDbPath);
     const manifest = JSON.stringify(
       {
         app: 'JS VIEW',
@@ -277,12 +335,12 @@ export function createFullBackupAsync(destZipPath: string): Promise<{ ok: boolea
       2
     );
     try {
-      // Copy to an isolated temp snapshot so jsview.sqlite is only read for a few milliseconds
-      // instead of staying open during the entire async deflate stream.
-      await fs.promises.copyFile(dbPath, snapshotDbPath);
+      // Flush delayed writes and copy to an isolated temp snapshot, retrying & validating integrity before zipping.
+      await copyAndValidateSnapshot(dbPath, snapshotDbPath);
       const sizeBytes = await writeStreamingZip(destZipPath, snapshotDbPath, 'jsview.sqlite', manifest);
       return { ok: true, path: destZipPath, sizeBytes };
     } finally {
+      activeSnapshotTemps.delete(snapshotDbPath);
       if (fs.existsSync(snapshotDbPath)) {
         try {
           await fs.promises.unlink(snapshotDbPath);

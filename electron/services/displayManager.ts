@@ -526,7 +526,9 @@ export class DisplayManager {
     }
 
     if (notices.length > 0) {
-      this.emitNotice(notices.join(' '));
+      this.emitNotice(
+        `${notices.join(' ')} (Collect diagnostics for this: Settings → Export Diagnostics.)`
+      );
     }
     this.emit();
   }
