@@ -107,6 +107,7 @@ export class DbWrapper {
   private inTransaction = false;
   private persistTimer: NodeJS.Timeout | null = null;
   private dirty = false;
+  private writeEpoch = 0;
   private writeChain: Promise<void> = Promise.resolve();
   private writeSeq = 0;
 
@@ -118,12 +119,15 @@ export class DbWrapper {
   }
 
   private writeAtomicallySync(): void {
+    const epochAtExport = this.writeEpoch;
     const data = this.sqlDb.export();
     const tmpPath = this.nextTmpPath();
     try {
       fs.writeFileSync(tmpPath, Buffer.from(data));
       fs.renameSync(tmpPath, this.filePath);
-      this.dirty = false;
+      if (this.writeEpoch === epochAtExport) {
+        this.dirty = false;
+      }
       emitPersistSuccess();
     } catch (err) {
       logLine('ERROR', 'database', 'Failed to persist database synchronously', err);
@@ -143,6 +147,7 @@ export class DbWrapper {
   public async writeAtomicallyAsync(): Promise<void> {
     const run = async () => {
       if (!this.dirty && fs.existsSync(this.filePath)) return;
+      const epochAtExport = this.writeEpoch;
       const data = Buffer.from(this.sqlDb.export());
       const tmpPath = this.nextTmpPath();
       await fs.promises.writeFile(tmpPath, data);
@@ -152,7 +157,9 @@ export class DbWrapper {
         for (let attempt = 0; attempt < 5; attempt++) {
           try {
             await fs.promises.rename(tmpPath, this.filePath);
-            this.dirty = false;
+            if (this.writeEpoch === epochAtExport) {
+              this.dirty = false;
+            }
             emitPersistSuccess();
             return;
           } catch (err: unknown) {
@@ -199,7 +206,7 @@ export class DbWrapper {
       this.persistTimer = null;
     }
     await this.writeChain;
-    if (this.dirty || !fs.existsSync(this.filePath)) {
+    while (this.dirty || !fs.existsSync(this.filePath)) {
       this.dirty = true;
       await this.writeAtomicallyAsync();
     }
@@ -208,6 +215,7 @@ export class DbWrapper {
   public persist(force = false): void {
     if (this.inTransaction && !force) return;
     this.dirty = true;
+    this.writeEpoch += 1;
     if (force) {
       if (this.persistTimer) {
         clearTimeout(this.persistTimer);
@@ -253,6 +261,7 @@ export class DbWrapper {
         txActive = false;
         committed = true;
         this.dirty = true;
+        this.writeEpoch += 1;
       } catch (err) {
         if (txActive) {
           try {
