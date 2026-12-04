@@ -3,6 +3,7 @@ dist
 dist-electron
 dist-installer
 installer-out
+installer-old-DO-NOT-INSTALL
 release
 .netlify
 *.log

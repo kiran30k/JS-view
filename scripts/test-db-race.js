@@ -21,7 +21,18 @@ Module._load = function (request, parent, isMain) {
   return origLoad.apply(this, arguments);
 };
 
-const { initDatabase, getDb, flushDatabase, flushDatabaseAsync, closeDatabase } = require('../dist-electron/db/database');
+const {
+  initDatabase,
+  getDb,
+  flushDatabase,
+  flushDatabaseAsync,
+  closeDatabase,
+  subscribePersistStatus,
+  resetPersistNoticeThrottleForTests,
+  cleanupStaleDataTempFiles,
+} = require('../dist-electron/db/database');
+const { cleanupStaleSessionTempFiles } = require('../dist-electron/services/sessionService');
+const { spawn } = require('child_process');
 const { ensureBibleBooksSeeded, seedBuiltinBiblesIfEmpty } = require('../dist-electron/services/bibleService');
 const {
   cleanupStaleBackupTempFiles,
@@ -160,7 +171,10 @@ const { monitorEventLoopDelay } = require('perf_hooks');
       fs.promises.rename = origPromiseRename;
     }
 
-    // 3b. Force all 5 retries to fail -> logged, not wedged, next save succeeds
+    // 3b. Force all 5 retries to fail -> logged, rate-limited operator notice emitted, not wedged, next save clears notice
+    const persistNotices = [];
+    resetPersistNoticeThrottleForTests();
+    const unsubPersist = subscribePersistStatus((msg) => persistNotices.push(msg));
     fs.promises.rename = async () => {
       const e = new Error('Simulated persistent EBUSY');
       e.code = 'EBUSY';
@@ -169,17 +183,26 @@ const { monitorEventLoopDelay } = require('perf_hooks');
     try {
       db2.prepare("INSERT INTO app_settings (key, value) VALUES ('retry_fail_all', 'pending')").run();
       await assert.rejects(() => db2.writeAtomicallyAsync(), /Simulated persistent EBUSY/);
+      // Second immediate failure within 1 minute must be throttled (not repeated)
+      await assert.rejects(() => db2.writeAtomicallyAsync(), /Simulated persistent EBUSY/);
     } finally {
       fs.promises.rename = origPromiseRename;
     }
+    assert.strictEqual(persistNotices.length, 1, 'Persist error notice must be rate-limited to once per minute');
+    assert.ok(
+      persistNotices[0] && persistNotices[0].includes('Could not save to disk') && persistNotices[0].includes('Export Diagnostics'),
+      'Persist error notice must include clear message and Export Diagnostics hint'
+    );
     const logBody = fs.readFileSync(getLogFilePath(), 'utf-8');
     assert.ok(logBody.includes('Failed to persist database after retries'), 'Exhausted retry error should be logged');
 
-    // Verify DB is not wedged and next save succeeds cleanly
+    // Verify DB is not wedged and next save succeeds cleanly and clears the warning state
     db2.transaction(() => {
       db2.prepare("INSERT INTO app_settings (key, value) VALUES ('after_persist_err', 'yes')").run();
     })();
     await flushDatabaseAsync();
+    unsubPersist();
+    assert.strictEqual(persistNotices[persistNotices.length - 1], null, 'Later successful save must clear warning state');
     assert.strictEqual(
       db2.prepare("SELECT value FROM app_settings WHERE key = 'after_persist_err'").get()?.value,
       'yes'
@@ -214,8 +237,69 @@ const { monitorEventLoopDelay } = require('perf_hooks');
     assert.strictEqual(fs.existsSync(keepTxt), true, 'Non-tmp file in backups dir must be kept');
     assert.strictEqual(fs.existsSync(outsideTmp), true, 'Files outside backups dir must never be deleted');
 
+    // 6. Stale temp files in data/ and last-session.json.tmp cleanup at startup
     closeDatabase();
-    console.log('test-db-race.js passed (20 concurrent startup race reps + non-blocking retry + snapshot flush + stale tmp cleanup)');
+    const dataDir = path.join(errDir, 'data');
+    const staleDbTmp1 = path.join(dataDir, 'jsview.sqlite.tmp');
+    const staleDbTmp2 = path.join(dataDir, 'jsview.sqlite.99999.1.tmp');
+    const keepBak = path.join(dataDir, 'jsview.sqlite.bak-12345');
+    const staleSessTmp = path.join(errDir, 'last-session.json.tmp');
+    const keepSess = path.join(errDir, 'last-session.json');
+    const keepBackupZip = path.join(bDir, 'jsview-auto-keep.zip');
+    fs.writeFileSync(staleDbTmp1, 'stale1');
+    fs.writeFileSync(staleDbTmp2, 'stale2');
+    fs.writeFileSync(keepBak, 'bak');
+    fs.writeFileSync(staleSessTmp, 'stale-sess');
+    fs.writeFileSync(keepSess, '{}');
+    fs.writeFileSync(keepBackupZip, 'zip');
+
+    await initDatabase();
+    cleanupStaleSessionTempFiles();
+    assert.strictEqual(fs.existsSync(staleDbTmp1), false, 'jsview.sqlite.tmp should be cleaned at startup');
+    assert.strictEqual(fs.existsSync(staleDbTmp2), false, 'jsview.sqlite.<pid>.<seq>.tmp should be cleaned at startup');
+    assert.strictEqual(fs.existsSync(staleSessTmp), false, 'last-session.json.tmp should be cleaned at startup');
+    assert.strictEqual(fs.existsSync(path.join(dataDir, 'jsview.sqlite')), true, 'Real DB must be untouched');
+    assert.strictEqual(fs.existsSync(keepBak), true, 'Pre-restore .bak must be untouched');
+    assert.strictEqual(fs.existsSync(keepSess), true, 'last-session.json must be untouched');
+    assert.strictEqual(fs.existsSync(keepBackupZip), true, 'Backups must be untouched');
+    closeDatabase();
+
+    // 7. Hard-kill child process mid-write loop and verify jsview.sqlite still passes PRAGMA integrity_check
+    const hkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsview-hk-write-'));
+    dirsToClean.push(hkDir);
+    const childCode = `
+      const fs = require('fs'), path = require('path'), Module = require('module');
+      const orig = Module._load;
+      Module._load = function(r) { if (r === 'electron') return { app: { getPath: () => ${JSON.stringify(hkDir)}, getVersion: () => '1.0' } }; return orig.apply(this, arguments); };
+      const { initDatabase, getDb } = require(${JSON.stringify(path.join(__dirname, '../dist-electron/db/database'))});
+      (async () => {
+        await initDatabase();
+        const db = getDb();
+        await db.flushAsync();
+        process.stdout.write('READY\\n');
+        for (let i = 0; i < 500; i++) {
+          db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('hk', ?)").run(String(i));
+          await db.writeAtomicallyAsync();
+        }
+      })();
+    `;
+    const child = spawn(process.execPath, ['-e', childCode], { stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise((resolve) => {
+      child.stdout.once('data', () => {
+        setTimeout(() => {
+          child.kill('SIGKILL');
+          resolve();
+        }, 60);
+      });
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    currentTmpDir = hkDir;
+    await initDatabase();
+    const hkIntegrity = getDb().prepare('PRAGMA integrity_check').get();
+    assert.strictEqual(Object.values(hkIntegrity)[0], 'ok', 'DB must pass PRAGMA integrity_check after hard-kill mid-write');
+    closeDatabase();
+
+    console.log('test-db-race.js passed (20 concurrent startup race reps + non-blocking retry + persist notice + temp cleanup + hard-kill integrity)');
   } finally {
     closeDatabase();
     for (const d of dirsToClean) {

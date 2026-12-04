@@ -128,9 +128,11 @@ const api = {
     ipcRenderer.invoke('dialog:openFile', options),
   saveFileDialog: (options: { defaultPath?: string; filters?: { name: string; extensions: string[] }[] }) =>
     ipcRenderer.invoke('dialog:saveFile', options),
-  ...(process.env.JSVIEW_ENABLE_TEST_HOOKS === '1'
-    ? { emitTestPowerResume: () => ipcRenderer.invoke('test:emitPowerResume') }
-    : {}),
+  onPersistNotice: (cb: (notice: string | null) => void) => {
+    const handler = (_: unknown, notice: string | null) => cb(notice);
+    ipcRenderer.on('db:persist-notice', handler);
+    return () => ipcRenderer.removeListener('db:persist-notice', handler);
+  },
 };
 
 contextBridge.exposeInMainWorld('jsview', api);

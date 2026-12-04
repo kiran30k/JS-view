@@ -73,6 +73,7 @@ const MainDashboard: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [recoverableSession, setRecoverableSession] = useState<SessionSnapshot | null>(null);
+  const [persistError, setPersistError] = useState<string | null>(null);
   const [obsConfig, setObsConfig] = useState<ObsConfig>({
     host: '127.0.0.1',
     port: 4455,
@@ -141,10 +142,15 @@ const MainDashboard: React.FC = () => {
       });
     });
 
+    const unsubPersist = window.jsview.onPersistNotice?.((notice) => {
+      setPersistError(notice);
+    });
+
     return () => {
       window.removeEventListener('jsview:settings-changed', onSettingsChanged);
       unsubOut();
       unsubObs();
+      unsubPersist?.();
     };
   }, []);
 
@@ -303,6 +309,21 @@ const MainDashboard: React.FC = () => {
     <div className="jsview-studio w-screen h-screen flex flex-col bg-[#0B0F17] text-slate-100 overflow-hidden transition-colors duration-200">
       <WelcomeBanner />
       <NetworkStatusBanner />
+      {persistError && (
+        <div
+          data-testid="db-persist-error-banner"
+          className="shrink-0 bg-rose-500/15 border-b border-rose-500/40 px-4 py-2 flex items-center justify-between gap-3 text-xs text-rose-200"
+        >
+          <span className="truncate">{persistError}</span>
+          <button
+            type="button"
+            onClick={() => setPersistError(null)}
+            className="px-2.5 py-1 rounded bg-[#161F30] hover:bg-[#1E293B] border border-rose-500/40 text-rose-100 shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {recoverableSession && (
         <div
           data-testid="session-recovery-banner"

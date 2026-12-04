@@ -115,6 +115,9 @@ When running the web build on Vercel, `/api/obs-sync` requires:
 - OCR-imported songs are flagged as `Awaiting OCR Review` and must be proofread before saving or projecting.
 
 ### Release Notes
+- **`v1.0.0-rc7`**:
+  - **Visible Save-Failure Notice:** Shows a dismissible, rate-limited (1/min) operator warning with a `Settings → Export Diagnostics` hint if database persistence fails after retries (never shown on projectors/OBS); clears automatically on the next successful save.
+  - **Startup Temp Cleanup & No Production Test Hooks:** Cleans stale `jsview.sqlite*.tmp` and `last-session.json.tmp` files on startup; removed runtime `JSVIEW_ENABLE_TEST_HOOKS` from shipped builds.
 - **`v1.0.0-rc6`**:
   - **Database Transaction & Backup Concurrency Fix:** Fixes a startup race where saving a song or presentation while an automatic backup was running could wedge SQLite transactions (`cannot rollback - no transaction is active`). **Affected versions:** `v1.0.0-rc4` and `v1.0.0-rc5` (and any build with automatic backups). **Action for existing users:** Back up your database first (**Settings → Export Backup** or copy `%APPDATA%\js-view\backups`), then install `v1.0.0-rc6`.
   - **Non-Blocking Retries & Snapshot Validation:** Async non-blocking rename retries, pre-snapshot delayed-write flushing, `PRAGMA integrity_check` before zipping, and startup cleanup of stale `.tmp` files.

@@ -10,6 +10,45 @@ export interface RunResult {
   lastInsertRowid: number;
 }
 
+const PERSIST_ERROR_MESSAGE =
+  'Could not save to disk. Your last change may be lost. Export a backup and check the logs (Settings → Export Diagnostics).';
+const PERSIST_NOTICE_COOLDOWN_MS = 60_000;
+const STALE_DATA_TMP_RE = /^jsview\.sqlite(?:\.\d+\.\d+)?\.tmp$/;
+
+const persistStatusListeners = new Set<(notice: string | null) => void>();
+let lastPersistNoticeAt = 0;
+let lastPersistHadError = false;
+
+export function subscribePersistStatus(listener: (notice: string | null) => void): () => void {
+  persistStatusListeners.add(listener);
+  return () => persistStatusListeners.delete(listener);
+}
+
+export function resetPersistNoticeThrottleForTests(): void {
+  lastPersistNoticeAt = 0;
+  lastPersistHadError = false;
+}
+
+function emitPersistSuccess(): void {
+  if (!lastPersistHadError) return;
+  lastPersistHadError = false;
+  for (const listener of persistStatusListeners) {
+    listener(null);
+  }
+}
+
+function emitPersistError(): void {
+  lastPersistHadError = true;
+  const now = Date.now();
+  if (lastPersistNoticeAt !== 0 && now - lastPersistNoticeAt < PERSIST_NOTICE_COOLDOWN_MS) {
+    return;
+  }
+  lastPersistNoticeAt = now;
+  for (const listener of persistStatusListeners) {
+    listener(PERSIST_ERROR_MESSAGE);
+  }
+}
+
 export class DbStatement {
   constructor(
     private sqlDb: SqlJsDatabase,
@@ -81,10 +120,15 @@ export class DbWrapper {
   private writeAtomicallySync(): void {
     const data = this.sqlDb.export();
     const tmpPath = this.nextTmpPath();
-    fs.writeFileSync(tmpPath, Buffer.from(data));
     try {
+      fs.writeFileSync(tmpPath, Buffer.from(data));
       fs.renameSync(tmpPath, this.filePath);
       this.dirty = false;
+      emitPersistSuccess();
+    } catch (err) {
+      logLine('ERROR', 'database', 'Failed to persist database synchronously', err);
+      emitPersistError();
+      throw err;
     } finally {
       if (fs.existsSync(tmpPath)) {
         try {
@@ -109,6 +153,7 @@ export class DbWrapper {
           try {
             await fs.promises.rename(tmpPath, this.filePath);
             this.dirty = false;
+            emitPersistSuccess();
             return;
           } catch (err: unknown) {
             lastErr = err;
@@ -129,6 +174,7 @@ export class DbWrapper {
         }
       }
       logLine('ERROR', 'database', 'Failed to persist database after retries', lastErr);
+      emitPersistError();
       throw lastErr;
     };
 
@@ -253,8 +299,30 @@ export async function loadSqlJs() {
   });
 }
 
+export function cleanupStaleDataTempFiles(): void {
+  try {
+    const dbDir = path.dirname(getDbPath());
+    if (!fs.existsSync(dbDir)) return;
+    const resolvedDir = path.resolve(dbDir);
+    for (const name of fs.readdirSync(dbDir)) {
+      if (!STALE_DATA_TMP_RE.test(name)) continue;
+      const fullPath = path.join(dbDir, name);
+      try {
+        if (path.dirname(path.resolve(fullPath)) === resolvedDir && fs.statSync(fullPath).isFile()) {
+          fs.unlinkSync(fullPath);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export async function initDatabase(): Promise<DbWrapper> {
   if (db) return db;
+  cleanupStaleDataTempFiles();
   const SQL = await loadSqlJs();
 
   const dbPath = getDbPath();

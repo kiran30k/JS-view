@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, screen, sh
 import path from 'path';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
-import { initDatabase, getDb, closeDatabase, flushDatabase } from './db/database';
+import { initDatabase, getDb, closeDatabase, flushDatabase, subscribePersistStatus } from './db/database';
 import { handleMediaRequest } from './services/mediaProtocol';
 import { DisplayManager } from './services/displayManager';
 import { OverlayServer } from './services/overlayServer';
@@ -28,7 +28,12 @@ import {
   runAutoBackupOnQuit,
 } from './services/backupService';
 import { exportDiagnosticsZip, installProcessErrorHandlers, logLine } from './services/logService';
-import { clearLastSessionFile, readLastSessionFile, saveLastSessionFile } from './services/sessionService';
+import {
+  clearLastSessionFile,
+  cleanupStaleSessionTempFiles,
+  readLastSessionFile,
+  saveLastSessionFile,
+} from './services/sessionService';
 import type { BibleTranslation, OutputId, OutputStyle, SongStanza, SyncMode } from './types/jsview';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -653,6 +658,7 @@ if (!gotTheLock) {
 
     await initDatabase();
     cleanupStaleBackupTempFiles();
+    cleanupStaleSessionTempFiles();
     ensureBibleBooksSeeded();
     seedBuiltinBiblesIfEmpty();
 
@@ -718,20 +724,20 @@ if (!gotTheLock) {
     screen.on('display-metrics-changed', onDisplayChange);
     powerMonitor.on('resume', onPowerResume);
 
+    const unsubPersist = subscribePersistStatus((notice) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('db:persist-notice', notice);
+      }
+    });
+
     app.once('will-quit', () => {
+      unsubPersist();
       screen.removeListener('display-added', onDisplayChange);
       screen.removeListener('display-removed', onDisplayChange);
       screen.removeListener('display-metrics-changed', onDisplayChange);
       powerMonitor.removeListener('resume', onPowerResume);
       displayManager?.closeAllProjectors();
     });
-
-    if (process.env.JSVIEW_ENABLE_TEST_HOOKS === '1') {
-      ipcMain.handle('test:emitPowerResume', () => {
-        powerMonitor.emit('resume');
-        return { ok: true };
-      });
-    }
 
     registerIpcHandlers();
     createSplashWindow();

@@ -1082,6 +1082,7 @@ export function initWebFallbackIfNeeded(): void {
     openBackupsFolder: async () => '',
     logRendererError: () => {},
     exportDiagnostics: async () => ({ ok: false, error: 'Diagnostics export is available in the Desktop app only.' }),
+    onPersistNotice: () => () => {},
     getLastSession: async () => {
       try {
         const raw = localStorage.getItem('jsview:last_session');

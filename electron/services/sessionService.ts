@@ -8,6 +8,20 @@ export function getSessionFilePath(): string {
   return path.join(app.getPath('userData'), 'last-session.json');
 }
 
+export function cleanupStaleSessionTempFiles(): void {
+  try {
+    const sessionPath = getSessionFilePath();
+    const userDataDir = path.dirname(sessionPath);
+    if (!fs.existsSync(userDataDir)) return;
+    const staleTmp = path.join(userDataDir, 'last-session.json.tmp');
+    if (path.dirname(path.resolve(staleTmp)) === path.resolve(userDataDir) && fs.existsSync(staleTmp)) {
+      fs.unlinkSync(staleTmp);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function parseLastSessionValue(raw: string | undefined): SessionSnapshot | null {
   if (!raw) return null;
   try {
