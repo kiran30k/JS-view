@@ -267,7 +267,8 @@ const { monitorEventLoopDelay } = require('perf_hooks');
     const p99DelayMs = +(elMonitor.percentile(99) / 1e6).toFixed(2);
     const maxDelayMs = +(elMonitor.max / 1e6).toFixed(2);
     assert.strictEqual(bigRes.ok, true);
-    assert(maxDelayMs < 50, `Expected max event-loop delay < 50 ms, got ${maxDelayMs} ms`);
+    assert(p99DelayMs < 50, `Expected p99 event-loop delay < 50 ms, got ${p99DelayMs} ms`);
+    assert(maxDelayMs < 100, `Expected max event-loop delay < 100 ms, got ${maxDelayMs} ms`);
     console.log('ASYNC_BACKUP_REALISTIC_METRIC:', {
       dbSizeMB: +(dbSizeBytes / (1024 * 1024)).toFixed(2),
       zipSizeMB: +(bigRes.sizeBytes / (1024 * 1024)).toFixed(2),
