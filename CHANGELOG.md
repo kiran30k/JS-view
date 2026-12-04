@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.0-rc8] - 2026-12-04
+
+### Added / Changed in `1.0.0-rc8`
+- **Telugu Bible fix (cross-translation reference search & book list UX):** English Bible references (e.g. `Matthew 17:8`, `Genesis 1`, `John 3:16`, `Amos 7:1`) now resolve and display Telugu verses when **Telugu Bible — Old Version (O.V.)** is selected; the book column also scrolls the selected book (`40. మత్తయి`) into view and keeps column widths stable.
+- **Layout fixes & lower minimum window size:** Fixed the **Worship Songs** filter row where `All Collections` pushed `All Lang` and the Favourites star button past the left-pane divider, and lowered `BrowserWindow` minimum dimensions from `1200×740` to `960×600` (verified across all 12 sidebar pages at `1366×768`, `1280×720`, `1100×700`, `1024×640`, and `960×600` at `1×`, `1.25×`, and `1.5×` scaling).
+- **Note on earlier test builds (`rc3`–`rc5`):** Earlier installer upgrade tests launched without `--user-data-dir` and wrote test data into the default profile (`%APPDATA%\js-view`), including song `#999 RC3 Upgrade Survival Song` and background `RC3 Custom BG`.
+  - **Manual cleanup via the app UI:** Open **Worship Songs**, select `#999 RC3 Upgrade Survival Song`, and click **Delete**; open **Backgrounds & Themes**, find `RC3 Custom BG`, and click **Delete**. (Export a backup first via **Settings → Export Backup** if desired.)
+
+### Known Follow-Ups for `1.0.1`
+- Web build (`npm run build:web`) and desktop build (`npm run build:renderer`) share the `dist/` folder — move web build output to its own directory (and note that `.github/workflows/ci.yml` currently runs `npm run build:web` right before `npm test`, which overwrites `dist/` with `base: '/'` before `test-ui-layout.js` launches Electron).
+- No Telugu UI language setting yet (currently English UI labels with Telugu Bible/song content).
+- Real-hardware testing for Windows sleep/wake display recovery and physical HDMI hot-plug/unplug with live projectors.
+
+---
+
 ## [1.0.0-rc7] - 2026-12-04
 
 ### Important Upgrade Warnings
