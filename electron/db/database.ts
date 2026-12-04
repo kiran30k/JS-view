@@ -69,37 +69,63 @@ export class DbWrapper {
   private persistTimer: NodeJS.Timeout | null = null;
   private dirty = false;
   private writeChain: Promise<void> = Promise.resolve();
+  private writeSeq = 0;
 
   constructor(private sqlDb: SqlJsDatabase, private filePath: string) {}
 
+  private nextTmpPath(): string {
+    this.writeSeq += 1;
+    return `${this.filePath}.${process.pid}.${this.writeSeq}.tmp`;
+  }
+
   private writeAtomicallySync(): void {
     const data = this.sqlDb.export();
-    const tmpPath = `${this.filePath}.tmp`;
+    const tmpPath = this.nextTmpPath();
     fs.writeFileSync(tmpPath, Buffer.from(data));
-    fs.renameSync(tmpPath, this.filePath);
-    this.dirty = false;
+    try {
+      fs.renameSync(tmpPath, this.filePath);
+      this.dirty = false;
+    } finally {
+      if (fs.existsSync(tmpPath)) {
+        try {
+          fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore
+        }
+      }
+    }
   }
 
   public async writeAtomicallyAsync(): Promise<void> {
     const run = async () => {
       if (!this.dirty && fs.existsSync(this.filePath)) return;
       const data = Buffer.from(this.sqlDb.export());
-      const tmpPath = `${this.filePath}.tmp`;
+      const tmpPath = this.nextTmpPath();
       await fs.promises.writeFile(tmpPath, data);
 
       let lastErr: unknown;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        try {
-          await fs.promises.rename(tmpPath, this.filePath);
-          this.dirty = false;
-          return;
-        } catch (err: unknown) {
-          lastErr = err;
-          const code = (err as NodeJS.ErrnoException)?.code;
-          if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') {
-            break;
+      try {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          try {
+            await fs.promises.rename(tmpPath, this.filePath);
+            this.dirty = false;
+            return;
+          } catch (err: unknown) {
+            lastErr = err;
+            const code = (err as NodeJS.ErrnoException)?.code;
+            if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') {
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
           }
-          await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
+        }
+      } finally {
+        if (fs.existsSync(tmpPath)) {
+          try {
+            await fs.promises.unlink(tmpPath);
+          } catch {
+            // ignore
+          }
         }
       }
       logLine('ERROR', 'database', 'Failed to persist database after retries', lastErr);

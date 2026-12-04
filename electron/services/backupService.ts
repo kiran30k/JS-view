@@ -3,6 +3,7 @@ import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
+import { Worker } from 'worker_threads';
 import type { Database as SqlJsDatabase } from 'sql.js';
 import { closeDatabase, flushDatabase, flushDatabaseAsync, getDb, getDbPath, initDatabase, loadSqlJs } from '../db/database';
 import { logLine } from './logService';
@@ -291,6 +292,34 @@ export function cleanupStaleBackupTempFiles(): void {
   }
 }
 
+async function validateBackupFileInWorker(filePath: string): Promise<{ ok: boolean; error?: string }> {
+  const workerPath = path.join(__dirname, 'backupIntegrityWorker.js');
+  if (!fs.existsSync(workerPath)) {
+    const bytes = await fs.promises.readFile(filePath);
+    return validateBackupBytes(bytes);
+  }
+  return new Promise((resolve) => {
+    const worker = new Worker(workerPath, { workerData: { filePath } });
+    let settled = false;
+    worker.once('message', (msg: { ok: boolean; error?: string }) => {
+      settled = true;
+      resolve(msg);
+    });
+    worker.once('error', (err) => {
+      if (!settled) {
+        settled = true;
+        resolve({ ok: false, error: err instanceof Error ? err.message : 'Integrity worker failed' });
+      }
+    });
+    worker.once('exit', (code) => {
+      if (!settled && code !== 0) {
+        settled = true;
+        resolve({ ok: false, error: `Integrity worker exited with code ${code}` });
+      }
+    });
+  });
+}
+
 async function copyAndValidateSnapshot(dbPath: string, snapshotDbPath: string): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt++) {
     await flushDatabaseAsync();
@@ -310,8 +339,7 @@ async function copyAndValidateSnapshot(dbPath: string, snapshotDbPath: string): 
     }
     if (!copied) throw copyErr;
 
-    const bytes = await fs.promises.readFile(snapshotDbPath);
-    const check = await validateBackupBytes(bytes);
+    const check = await validateBackupFileInWorker(snapshotDbPath);
     if (check.ok) return;
 
     logLine('WARN', 'backup', `Backup snapshot failed integrity check (attempt ${attempt + 1}): ${check.error}`);
@@ -442,7 +470,7 @@ export async function restoreFullBackup(srcZipPath: string): Promise<{ ok: boole
       return validation;
     }
 
-    flushDatabase();
+    await flushDatabaseAsync();
     const dbPath = getDbPath();
     const bakPath = createPreRestoreBackup(dbPath);
     closeDatabase();
@@ -452,7 +480,7 @@ export async function restoreFullBackup(srcZipPath: string): Promise<{ ok: boole
       fs.writeFileSync(tmpPath, data);
       fs.renameSync(tmpPath, dbPath);
       await initDatabase();
-      getDb().persist(true);
+      await getDb().flushAsync();
     } catch (err: unknown) {
       if (fs.existsSync(tmpPath)) {
         try {
