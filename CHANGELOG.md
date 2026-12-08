@@ -1,7 +1,7 @@
 # Changelog
 
-## [1.0.1] - Pending
-- **Web vs. desktop build isolation & CI fix:** Web build (`npm run build:web`) now outputs to `dist-web/` (`vercel.json` `outputDirectory: "dist-web"`) instead of overwriting desktop `dist/`. Added desktop base-path (`./assets/`) assertions in `scripts/test-offline-fonts.js` and `npm run package:win`, and updated `.github/workflows/ci.yml` to run `npm run build:web` before the desktop build and Electron test suite.
+## [1.0.0-rc8-ci] - 2026-12-08
+- **Done — Web vs. desktop build isolation & CI fix:** Web build (`npm run build:web`) outputs to `dist-web/` (`vercel.json` `outputDirectory: "dist-web"`) instead of overwriting desktop `dist/`. Added desktop base-path (`./assets/`) assertions in `scripts/test-offline-fonts.js` and `npm run package:win`, and updated `.github/workflows/ci.yml` to run `npm run build:web` before the desktop build and Electron test suite (verified green on GitHub Actions and Vercel).
 
 ## [1.0.0-rc8] - 2026-12-04
 
@@ -12,7 +12,6 @@
   - **Manual cleanup via the app UI:** Open **Worship Songs**, select `#999 RC3 Upgrade Survival Song`, and click **Delete**; open **Backgrounds & Themes**, find `RC3 Custom BG`, and click **Delete**. (Export a backup first via **Settings → Export Backup** if desired.)
 
 ### Known Follow-Ups for `1.0.1`
-- Web build (`npm run build:web`) and desktop build (`npm run build:renderer`) share the `dist/` folder — move web build output to its own directory (and note that `.github/workflows/ci.yml` currently runs `npm run build:web` right before `npm test`, which overwrites `dist/` with `base: '/'` before `test-ui-layout.js` launches Electron).
 - No Telugu UI language setting yet (currently English UI labels with Telugu Bible/song content).
 - Real-hardware testing for Windows sleep/wake display recovery and physical HDMI hot-plug/unplug with live projectors.
 
